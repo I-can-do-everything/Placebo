@@ -1,0 +1,70 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-bg: #0f0f10;
+  --color-panel: #191919;
+  --color-panel-2: #212121;
+  --color-line: #2c2c2c;
+  --color-ink: #efefef;
+  --color-ink-2: #9c9c9c;
+  --color-ink-3: #6b6b6b;
+  --color-s1: #338ced;
+  --color-s2: #e76624;
+  --color-s3: #00a888;
+  --color-s4: #d28e05;
+  --color-s5: #e24d8b;
+  --color-s6: #0aac23;
+  --color-s7: #9887ef;
+  --color-s8: #eb6263;
+  --color-good: #0aac23;
+  --color-bad: #dc3c3d;
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Instrument Serif', 'Iowan Old Style', Georgia, serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  @apply bg-bg text-ink antialiased;
+  font-feature-settings: 'tnum' 1, 'cv11' 1;
+}
+
+.recharts-cartesian-grid line {
+  stroke: #2c2c2c;
+}
+.recharts-text {
+  fill: #9c9c9c;
+  font-size: 11px;
+}
+.recharts-cartesian-axis-line,
+.recharts-cartesian-axis-tick-line {
+  stroke: #3a3a3a;
+}
+
+input[type='range'] {
+  accent-color: #338ced;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: #2c2c2c;
+  border-radius: 8px;
+}
+
+/* Brand wordmark: italic display serif with a soft silver sheen */
+.brand-wordmark {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  background: linear-gradient(100deg, #ffffff 0%, #d9dde3 45%, #8fb9ec 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
