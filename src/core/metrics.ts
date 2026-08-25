@@ -1,0 +1,114 @@
+import type { BacktestResult, Trade } from './engine';
+
+export interface Stats {
+  totalReturn: number;
+  cagr: number;
+  volatility: number;
+  sharpe: number;
+  sortino: number;
+  maxDrawdown: number;
+  calmar: number;
+  trades: number;
+  winRate: number;
+  profitFactor: number;
+  avgWin: number;
+  avgLoss: number;
+  expectancy: number;
+  payoff: number;
+  avgBars: number;
+  exposure: number;
+  bestTrade: number;
+  worstTrade: number;
+  maxConsecLosses: number;
+  buyHoldReturn: number;
+  buyHoldCagr: number;
+  buyHoldMaxDrawdown: number;
+  /** Probability that a strategy with zero edge produces this mean trade return (one-sided t-test). */
+  pValue: number;
+}
+
+export function drawdownSeries(eq: number[]): number[] {
+  let peak = -Infinity;
+  return eq.map((v) => {
+    peak = Math.max(peak, v);
+    return v / peak - 1;
+  });
+}
+
+const mean = (x: number[]) => (x.length ? x.reduce((a, b) => a + b, 0) / x.length : 0);
+const sd = (x: number[]) => {
+  if (x.length < 2) return 0;
+  const m = mean(x);
+  return Math.sqrt(x.reduce((a, b) => a + (b - m) ** 2, 0) / (x.length - 1));
+};
+
+/** Standard normal CDF (Abramowitz-Stegun 7.1.26). */
+function normCdf(z: number) {
+  const t = 1 / (1 + 0.3275911 * Math.abs(z) / Math.SQRT2);
+  const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-(z * z) / 2);
+  return z >= 0 ? (1 + y) / 2 : (1 - y) / 2;
+}
+
+export function computeStats(r: BacktestResult, days: number[], barsPerYear = 252): Stats {
+  const eq = r.equity;
+  const rets = eq.slice(1).map((v, i) => v / eq[i] - 1);
+  const span = Math.max((days[r.end - 1] - days[r.start]) / 365.25, 1 / 365.25);
+  const totalReturn = eq[eq.length - 1] / eq[0] - 1;
+  const cagr = Math.pow(Math.max(1 + totalReturn, 1e-12), 1 / span) - 1;
+  const vol = sd(rets) * Math.sqrt(barsPerYear);
+  const downside = Math.sqrt(mean(rets.map((x) => Math.min(0, x) ** 2))) * Math.sqrt(barsPerYear);
+  const maxDD = Math.min(0, ...drawdownSeries(eq));
+  const bh = r.benchmark;
+  const bhRet = bh[bh.length - 1] / bh[0] - 1;
+
+  const tr = r.trades.map((t: Trade) => t.returnPct);
+  const wins = r.trades.filter((t) => t.pnl > 0);
+  const losses = r.trades.filter((t) => t.pnl <= 0);
+  const grossWin = wins.reduce((a, t) => a + t.pnl, 0);
+  const grossLoss = -losses.reduce((a, t) => a + t.pnl, 0);
+  let consec = 0;
+  let maxConsec = 0;
+  for (const t of r.trades) {
+    consec = t.pnl <= 0 ? consec + 1 : 0;
+    maxConsec = Math.max(maxConsec, consec);
+  }
+  const avgWin = wins.length ? mean(wins.map((t) => t.returnPct)) : 0;
+  const avgLoss = losses.length ? mean(losses.map((t) => t.returnPct)) : 0;
+  const tStat = tr.length > 1 && sd(tr) > 0 ? mean(tr) / (sd(tr) / Math.sqrt(tr.length)) : 0;
+
+  return {
+    totalReturn,
+    cagr,
+    volatility: vol,
+    sharpe: vol > 0 ? (mean(rets) * barsPerYear) / vol : 0,
+    sortino: downside > 0 ? (mean(rets) * barsPerYear) / downside : 0,
+    maxDrawdown: maxDD,
+    calmar: maxDD < 0 ? cagr / -maxDD : 0,
+    trades: r.trades.length,
+    winRate: r.trades.length ? wins.length / r.trades.length : 0,
+    profitFactor: grossLoss > 0 ? grossWin / grossLoss : grossWin > 0 ? Infinity : 0,
+    avgWin,
+    avgLoss,
+    expectancy: tr.length ? mean(tr) : 0,
+    payoff: avgLoss < 0 ? avgWin / -avgLoss : 0,
+    avgBars: r.trades.length ? mean(r.trades.map((t) => t.bars)) : 0,
+    exposure: r.position.length ? r.position.filter((p) => p !== 0).length / r.position.length : 0,
+    bestTrade: tr.length ? Math.max(...tr) : 0,
+    worstTrade: tr.length ? Math.min(...tr) : 0,
+    maxConsecLosses: maxConsec,
+    buyHoldReturn: bhRet,
+    buyHoldCagr: Math.pow(1 + bhRet, 1 / span) - 1,
+    buyHoldMaxDrawdown: Math.min(0, ...drawdownSeries(bh)),
+    pValue: tr.length > 1 ? 1 - normCdf(tStat) : 1,
+  };
+}
+
+export type ObjectiveKey = 'sharpe' | 'cagr' | 'totalReturn' | 'profitFactor' | 'calmar' | 'sortino';
+export const OBJECTIVES: { key: ObjectiveKey; label: string }[] = [
+  { key: 'sharpe', label: 'Sharpe ratio' },
+  { key: 'sortino', label: 'Sortino ratio' },
+  { key: 'calmar', label: 'Calmar (CAGR ÷ max DD)' },
+  { key: 'cagr', label: 'CAGR' },
+  { key: 'totalReturn', label: 'Total return' },
+  { key: 'profitFactor', label: 'Profit factor' },
+];
