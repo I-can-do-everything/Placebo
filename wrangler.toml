@@ -1,0 +1,4 @@
+# Cloudflare Pages config (used by `npx wrangler pages deploy` and git integration)
+name = "placebo"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-01-01"
