@@ -249,7 +249,7 @@ export default function App() {
               {run && !run.ok && <div className="rounded-xl border border-[#dc3c3d]/50 bg-[#dc3c3d]/10 p-4 text-sm">{run.error}</div>}
               {run?.ok && (
                 <>
-                  {tab === 'results' && <Results bars={bars} result={run.result} stats={run.stats} initial={INITIAL} />}
+                  {tab === 'results' && <Results bars={bars} result={run.result} stats={run.stats} initial={INITIAL} strategy={strategy} />}
                   {tab === 'trades' && <TradesTable bars={bars} result={run.result} />}
                   {tab === 'optimize' && <Optimizer bars={bars} strategy={strategy} start={window_.start} end={window_.end} onApply={setStrategy} />}
                 </>

@@ -6,8 +6,10 @@ import type { SymbolBars } from '../lib/data';
 import { dayISO, money, num, pct, signedPct } from '../lib/format';
 import { Card, Kpi, Legend } from './ui';
 import { EquityChart } from './Charts';
+import { PlaceboTest } from './PlaceboTest';
+import type { Strategy } from '../core/strategy';
 
-export function Results({ bars, result, stats, initial }: { bars: SymbolBars; result: BacktestResult; stats: Stats; initial: number }) {
+export function Results({ bars, result, stats, initial, strategy }: { bars: SymbolBars; result: BacktestResult; stats: Stats; initial: number; strategy: Strategy }) {
   const beat = stats.cagr >= stats.buyHoldCagr;
   const significant = stats.pValue < 0.05 && stats.trades >= 20;
   return (
@@ -34,6 +36,8 @@ export function Results({ bars, result, stats, initial }: { bars: SymbolBars; re
               : `Mean trade return isn't statistically distinguishable from zero (p = ${num(stats.pValue, 2)}). The results may be noise.`}
         </p>
       </div>
+
+      <PlaceboTest bars={bars} result={result} strategy={strategy} />
 
       <Card title="Equity curve" subtitle={`${money(initial)} starting capital · drawdown % in the lower pane`} right={<Legend items={[{ color: '#338ced', label: 'Strategy' }, { color: '#e76624', label: 'Buy & hold' }]} />}>
         <EquityChart bars={bars} result={result} initial={initial} />

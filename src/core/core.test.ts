@@ -4,6 +4,7 @@ import { runBacktest, type Bars } from './engine';
 import { computeStats, drawdownSeries } from './metrics';
 import { SeriesCache, TEMPLATES, evalCondition, tunableParams, type Strategy } from './strategy';
 import { axisValues, optimize } from './optimize';
+import { histogram, placeboTest } from './placebo';
 
 const close = (a: number, b: number, tol = 1e-9) => expect(Math.abs(a - b)).toBeLessThan(tol);
 
@@ -204,5 +205,45 @@ describe('optimizer', () => {
     expect(left('entry')).toBe(30);
     expect(left('exit')).toBe(30);
     expect((strat.entry.rules[0].left as { params: number[] }).params[0]).toBe(50); // original untouched
+  });
+});
+
+describe('placebo test', () => {
+  const closes = Array.from({ length: 600 }, (_, i) => 100 * Math.exp(0.0003 * i + 0.02 * Math.sin(i / 5)));
+  const bars = makeBars(closes);
+  const strategy = TEMPLATES[3].strategy as Strategy;
+  const result = runBacktest(bars, strategy);
+
+  it('is deterministic for a seed and keeps the trade count', () => {
+    const a = placeboTest(bars, result, strategy, { runs: 200, seed: 7 })!;
+    const b = placeboTest(bars, result, strategy, { runs: 200, seed: 7 })!;
+    expect(a.samples).toEqual(b.samples);
+    expect(a.samples).toHaveLength(200);
+    expect(a.trades).toBe(result.trades.length);
+    expect(a.pValue).toBeGreaterThan(0);
+    expect(a.pValue).toBeLessThanOrEqual(1);
+    close(a.beat + a.samples.filter((s) => s >= a.actual).length / 200, 1);
+  });
+
+  it('flags a strategy that perfectly times the market and passes a random one', () => {
+    // trades that each earned 5% are far better than random timing on this series
+    const oracle = { ...result, trades: result.trades.map((t) => ({ ...t, returnPct: 0.05 })) };
+    expect(placeboTest(bars, oracle, strategy, { runs: 300 })!.pValue).toBeLessThan(0.01);
+    // a "strategy" whose trades earned exactly the median placebo is unremarkable
+    const p = placeboTest(bars, result, strategy, { runs: 300 })!;
+    const med = [...p.samples].sort((x, y) => x - y)[150];
+    const per = Math.pow(1 + med, 1 / result.trades.length) - 1;
+    const mediocre = { ...result, trades: result.trades.map((t) => ({ ...t, returnPct: per / (strategy.sizePct / 100) })) };
+    expect(placeboTest(bars, mediocre, strategy, { runs: 300 })!.pValue).toBeGreaterThan(0.2);
+  });
+
+  it('returns null when there are no trades', () => {
+    expect(placeboTest(bars, { ...result, trades: [] }, strategy)).toBeNull();
+  });
+
+  it('builds a histogram that counts every sample', () => {
+    const h = histogram([0, 0.1, 0.2, 0.2, 0.5], 5, 0.7);
+    expect(h.reduce((s, b) => s + b.count, 0)).toBe(5);
+    expect(h[h.length - 1].hi).toBeCloseTo(0.7);
   });
 });

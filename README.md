@@ -36,6 +36,16 @@ Placebo gets the details right by default:
 - **Total-return data:** OHLC is dividend- and split-adjusted.
 - **Honesty checks:** a t-test on trade returns warns when results are indistinguishable from luck, and the optimizer reports **out-of-sample** performance, parameter stability, and whether you'd have beaten buy-and-hold.
 
+## The placebo test
+
+Every backtest gets a placebo-controlled trial. Placebo runs 500 copies of your strategy that keep everything
+except *when* it trades: the same number of trades, the same holding periods, side, position size and costs, but
+entries on random dates. If your rules can't clearly beat random timing with the same market exposure, the edge
+is probably a placebo. Unlike the t-test on trade returns, this permutation test makes no assumption about how
+returns are distributed.
+
+<img src="docs/placebo.png" alt="Placebo test: your strategy against 500 random-entry placebos"/>
+
 ## Features
 
 | | |
@@ -44,6 +54,7 @@ Placebo gets the details right by default:
 | **22 indicators** | SMA, EMA, WMA, Bollinger Bands (+%B, width), Keltner, Donchian, rolling VWAP, Supertrend, Parabolic SAR, RSI, MACD, Stochastic, ADX/DMI, ATR, ATR%, CCI, ROC, Williams %R, MFI, Z-score, OBV, Volume SMA. |
 | **Risk management** | Stop loss, take profit, trailing stop, max holding period, position size (% of equity). |
 | **Charting** | TradingView `lightweight-charts`: candles, overlays, oscillator panes with reference levels, and entry/exit markers labelled with trade P&L. |
+| **Placebo test** | 500 random-entry placebo runs with matched trades, holding periods and costs, a histogram of their returns, and a p-value for your strategy. |
 | **Analytics** | CAGR, Sharpe, Sortino, Calmar, max drawdown, win rate, profit factor, payoff, expectancy, exposure, streaks, MAE/MFE per trade, and the buy-and-hold comparison. |
 | **Optimizer** | 1-D or 2-D grid search (up to 625 backtests), an interactive heatmap, and an **in-sample / out-of-sample split** with an overfitting verdict. Identical indicators are linked, so tuning `SMA(50)` updates the entry *and* exit rules together. |
 | **7 templates** | Golden Cross, RSI(2) mean reversion, MACD trend, Bollinger dip, Donchian/Turtle breakout, Supertrend, ADX-filtered EMA cross. |
@@ -105,6 +116,7 @@ src/core/          framework-free TypeScript, fully unit-tested
   strategy.ts      rule model, evaluation, linked tunable params, templates
   engine.ts        bar-by-bar execution engine (next-open fills, intrabar stops)
   metrics.ts       performance statistics + significance test
+  placebo.ts       placebo test against random entries with matched exposure
   optimize.ts      grid search with in-sample / out-of-sample validation
 src/components/    React UI (rule builder, charts, results, optimizer)
 server/yahoo.ts    shared OHLCV fetcher for both serverless adapters and the dev server
