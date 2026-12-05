@@ -346,6 +346,36 @@ hourly bar's final trade. The first hourly bar of each US trading day starts at 
 time-zone offset of the day of the request, and applying it to every bar put summer hours an hour early;
 the proxy now uses the exchange's time zone for each bar.
 
+## 7. The live signal monitor
+
+The Live signal tab replays the strategy with the backtest's engine up to the latest bar, joined to the
+latest prices from `/api/quote`, and reads the order the latest close gives for the next open. Two checks
+in `live.ts`, both on held-out tickers only:
+
+**The monitor against the engine.** On every held-out ticker and template, at 25 cut points, the monitor's
+reading at the close of bar t (whether a position is open, since when, and whether the next open buys or
+sells) was compared with what the engine did at bar t+1 when given one more bar: 6,125 checks,
+0 mismatches, covering 84 entry and 100 exit orders.
+
+**Provisional signals against the close.** While a day still trades, the monitor reads the rules on the day's
+bar as it stands and calls a signal provisional. To see how often such a signal survives to the close, the
+day's bar was rebuilt from Yahoo's hourly bars after one, three and six hours of trading (10:30, 12:30 and
+15:30 New York time) on 33 held-out stocks and funds over 16,236 ticker-days (the two years Yahoo keeps), and the
+seven templates' entry and exit rules were read on it and on the official daily bar. A fresh signal is a rule
+group that holds today but did not hold at yesterday's close. Daily bars before the day come from the
+adjusted daily series; the hourly prices are scaled onto it by the ratio of the two closes the day before.
+
+| Hours of trading seen | Fresh provisional signals | Still there at the close | Closing signals already showing |
+| --- | ---: | ---: | ---: |
+| 1 | 6,352 | 77.9% | 66.6% |
+| 3 | 6,805 | 84.1% | 77.0% |
+| 6 | 7,317 | 91.8% | 90.4% |
+
+So roughly one provisional signal in five seen after the first hour is gone by the close, and about one in
+twelve seen half an hour before the close. Slow rules such as the 50/200-day cross rarely change during a
+day; fast ones such as RSI(2) and band touches change most. The app labels every signal on a bar that is
+still trading as provisional and quotes these rates next to it.
+
 ## DATA_SOURCES
 
 | Data | Source | Licence and terms | Where it lives |
@@ -353,6 +383,9 @@ the proxy now uses the exchange's time zone for each bar.
 | Daily OHLCV for the 70-ticker universe | Yahoo Finance chart API, `https://query1.finance.yahoo.com/v8/finance/chart/{TICKER}?interval=1d`, split- and dividend-adjusted as in `server/yahoo.ts` | Yahoo Finance terms of service; personal, non-commercial use. Not redistributed. | `.cache/eval/bars` (gitignored), fetched by `scripts/eval/fetch-universe.ts` |
 | Bundled snapshot for the app (24 tickers) | Same endpoint, `npm run data` | Same | `public/data` |
 | Weekly, monthly and hourly bars for the bar-size check | Same endpoint with interval=1wk, 1mo and 1h | Same | `.cache/eval/timeframes` (gitignored), fetched by `scripts/eval/timeframes.ts` |
+| Hourly bars for the provisional-signal study | Same endpoint with interval=1h, last 730 days, as served by `server/yahoo.ts` | Same | `.cache/eval/live` (gitignored), fetched by `scripts/eval/live.ts` |
+| Live quotes in the app | Yahoo Finance chart API, `range=1mo&interval=1d` (or `range=5d&interval=1h`), through `/api/quote` | Yahoo Finance terms; shown, not stored | Edge cache for up to 10 minutes |
+| Optional real-time US quotes in the app | Finnhub quote API, `https://finnhub.io/api/v1/quote`, only when the deployment sets `FINNHUB_API_KEY` | Finnhub terms of service (free plan, attribution to Finnhub); shown, not stored | Edge cache for up to 15 seconds |
 | Symbol directory: US stocks and ETFs | Nasdaq Trader symbol directory (nasdaqlisted.txt and otherlisted.txt), as republished by Datahub: `https://cdn.jsdelivr.net/gh/datasets/nasdaq-listings@main/data/nasdaq-listed-symbols.csv` and `https://cdn.jsdelivr.net/gh/datasets/nyse-other-listings@main/data/other-listed.csv` | ODC-PDDL 1.0 (public domain dedication) for the Datahub packages | Raw files in `.cache/symbols` (gitignored); `public/data/symbols.json` (about 525 KB, 140 KB compressed), built by `npm run symbols` |
 | Symbol directory: indexes, currency pairs, futures and crypto | Hand-picked lists in `scripts/fetch-symbols.ts`, each checked against the Yahoo Finance chart API (crypto names from Yahoo) | Names and tickers are facts; Yahoo Finance terms for the check | `public/data/symbols.json` |
 | Preset baskets | `src/lib/baskets.ts`: the Select Sector SPDR funds, Dow Jones Industrial Average members as of the November 2024 change, and hand-picked crypto, asset-class, currency and futures lists | Facts | Source code |

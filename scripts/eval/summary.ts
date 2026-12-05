@@ -12,6 +12,7 @@ const cal = read('calibration');
 const of = read('overfitting');
 const cor = read('correctness');
 const br = read('breadth');
+const live = read('live');
 
 type Rate = { rate: number; n: number };
 const pooled = (rows: { [k: string]: Rate }[]) => {
@@ -52,6 +53,13 @@ writeResult('summary', {
     independent: { rate: br.pooledNull['combined-independent'].rate, n: br.pooledNull['combined-independent'].n },
     powerAtEdge20: br.table.find((r: { scenario: string }) => r.scenario === 'edge-0.2')['combined-common'].rate,
     singleAtEdge20: br.table.find((r: { scenario: string }) => r.scenario === 'edge-0.2').single.rate,
+  },
+  /** Provisional signals on a day still trading: the share still there at the close, by hours of trading seen. */
+  live: {
+    tickers: live.tickers.length,
+    days: live.days,
+    held: live.pooled.map((r: { hours: number; held: number; caught: number; provisional: number }) => ({ hours: r.hours, held: r.held, caught: r.caught, n: r.provisional })),
+    consistency: live.consistency,
   },
   correctness: {
     series: steady.length,

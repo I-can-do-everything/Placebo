@@ -10,8 +10,9 @@
  *   5. overfitting     bootstrap coverage, deflated Sharpe, PBO and walk-forward
  *   6. breadth         the combined placebo test across baskets of markets
  *   7. timeframes      weekly, monthly and hourly bars against Yahoo Finance's own (needs the network)
- *   8. summary         the figures the app quotes
- *   9. report          VALIDATION.md, written from the result files
+ *   8. live            the live monitor against the engine, and provisional signals against the close
+ *   9. summary         the figures the app quotes
+ *  10. report          VALIDATION.md, written from the result files
  *
  * Pass --quick for a smoke run on a few tickers (its results are not for reporting), or --dev to
  * run steps 4 and 5 on the development tickers.
@@ -44,6 +45,7 @@ tsx('calibration.ts', args);
 tsx('overfitting.ts', args);
 tsx('breadth.ts', args);
 if (!args.includes('--dev')) tsx('timeframes.ts', args.filter((a) => a === '--quick'));
+if (!args.includes('--dev')) tsx('live.ts', args.filter((a) => a === '--quick'));
 if (!args.includes('--quick') && !args.includes('--dev')) {
   tsx('summary.ts');
   tsx('report.ts');

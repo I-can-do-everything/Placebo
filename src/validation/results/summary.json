@@ -80,6 +80,36 @@
   "powerAtEdge20": 0.54,
   "singleAtEdge20": 0.25
  },
+ "live": {
+  "tickers": 33,
+  "days": 16236,
+  "held": [
+   {
+    "hours": 1,
+    "held": 0.778967,
+    "caught": 0.665949,
+    "n": 6352
+   },
+   {
+    "hours": 3,
+    "held": 0.840852,
+    "caught": 0.770121,
+    "n": 6805
+   },
+   {
+    "hours": 6,
+    "held": 0.917999,
+    "caught": 0.904038,
+    "n": 7317
+   }
+  ],
+  "consistency": {
+   "checks": 6125,
+   "mismatches": 0,
+   "entries": 84,
+   "exits": 100
+  }
+ },
  "correctness": {
   "series": 71,
   "maxRelSteady": 8.43207e-7,
