@@ -2,16 +2,20 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script src="/forward.js"></script>
+    <script src="/theme.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Placebo: is your trading edge real?</title>
-    <meta name="description" content="Placebo is a free, open-source, no-code strategy backtester for stocks, ETFs and crypto. 20+ indicators, realistic execution, parameter optimization with out-of-sample validation. Runs in your browser." />
-    <meta property="og:title" content="Placebo: is your trading edge real?" />
-    <meta property="og:description" content="Backtest a trading idea on SPY, QQQ, NVDA or any ticker in 30 seconds, and find out whether the edge is real or a placebo. No code, no signup." />
-    <meta name="theme-color" content="#0f0f10" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>Placebo: test whether a trading rule beats random timing</title>
+    <meta name="description" content="Placebo is a free, open-source backtester that runs in your browser. Write entry and exit rules without code, test them on daily data for stocks, ETFs and crypto, and compare the result against 500 random-entry placebo strategies." />
+    <meta property="og:title" content="Placebo: test whether a trading rule beats random timing" />
+    <meta property="og:description" content="Backtest a trading rule on SPY, QQQ, NVDA or any Yahoo Finance ticker and see whether it beats random entries with the same exposure. No code, no sign-up." />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fcfcfd" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#131417" />
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <noscript><p class="p-6">Placebo runs entirely in your browser and needs JavaScript. The source is at <a href="https://github.com/I-can-do-everything/placebo">github.com/I-can-do-everything/placebo</a>.</p></noscript>
+    <script type="module" src="/src/landing/main.tsx"></script>
   </body>
 </html>

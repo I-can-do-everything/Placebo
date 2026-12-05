@@ -40,6 +40,34 @@ export function axisValues(from: number, to: number, step: number, maxPoints = 2
   return Array.from({ length: n }, (_, i) => +(from + i * step).toFixed(6));
 }
 
+export interface AxisPlan {
+  values: number[];
+  /** Why the axis cannot be swept as entered, in a sentence; null when it can. */
+  problem: string | null;
+  /** The step actually used when the requested one would exceed `maxPoints`; null if unchanged. */
+  widenedStep: number | null;
+}
+
+/**
+ * Turn a from/to/step request into the grid that will actually run. Reversed or zero-step
+ * ranges are reported instead of silently collapsing to one value, and a range with more than
+ * `maxPoints` values gets a wider step (a multiple of `granularity`) so it still covers from..to.
+ */
+export function planAxis(from: number, to: number, step: number, maxPoints = 25, granularity = 0): AxisPlan {
+  if (![from, to, step].every(Number.isFinite)) return { values: [], problem: 'Fill in from, to and step with numbers.', widenedStep: null };
+  if (to < from) return { values: [], problem: '“To” is smaller than “from”. Swap them or raise “to”.', widenedStep: null };
+  if (step <= 0) return { values: [], problem: 'The step must be above zero.', widenedStep: null };
+  let used = step;
+  let widened: number | null = null;
+  if (Math.floor((to - from) / step + 1e-9) + 1 > maxPoints) {
+    const raw = (to - from) / (maxPoints - 1);
+    used = granularity > 0 ? Math.ceil(raw / granularity - 1e-9) * granularity : raw;
+    used = +used.toFixed(6);
+    widened = used;
+  }
+  return { values: axisValues(from, to, used, maxPoints), problem: null, widenedStep: widened };
+}
+
 const score = (s: Stats, key: ObjectiveKey, minTrades: number) => {
   if (s.trades < minTrades) return -Infinity;
   const v = s[key];

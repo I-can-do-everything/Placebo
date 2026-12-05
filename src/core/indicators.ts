@@ -14,8 +14,23 @@ export interface OHLCV {
 
 const nan = (n: number) => new Array<number>(n).fill(NaN);
 
+/**
+ * Window lengths come from user input, share links and the optimizer. A negative,
+ * fractional, huge or non-finite period would otherwise make the loops below index far
+ * outside the array (and grow it without bound), so every windowed function goes through this.
+ * Returns null when no value can ever be produced, in which case callers return all NaN.
+ */
+const win = (period: number, length: number): number | null => {
+  if (!Number.isFinite(period)) return null;
+  const p = Math.max(1, Math.floor(period));
+  return p > length ? null : p;
+};
+
 export function sma(x: number[], period: number): number[] {
   const out = nan(x.length);
+  const p = win(period, x.length);
+  if (p === null) return out;
+  period = p;
   let sum = 0;
   let count = 0;
   for (let i = 0; i < x.length; i++) {
@@ -35,6 +50,9 @@ export function sma(x: number[], period: number): number[] {
 /** EMA seeded with the SMA of the first `period` valid values. */
 export function ema(x: number[], period: number): number[] {
   const out = nan(x.length);
+  const p = win(period, x.length);
+  if (p === null) return out;
+  period = p;
   const k = 2 / (period + 1);
   let start = x.findIndex((v) => !Number.isNaN(v));
   if (start < 0) return out;
@@ -53,6 +71,9 @@ export function ema(x: number[], period: number): number[] {
 /** Wilder's smoothing (RMA), alpha = 1/period. */
 export function rma(x: number[], period: number): number[] {
   const out = nan(x.length);
+  const p = win(period, x.length);
+  if (p === null) return out;
+  period = p;
   const start = x.findIndex((v) => !Number.isNaN(v));
   if (start < 0 || start + period > x.length) return out;
   let s = 0;
@@ -68,6 +89,9 @@ export function rma(x: number[], period: number): number[] {
 
 export function wma(x: number[], period: number): number[] {
   const out = nan(x.length);
+  const p = win(period, x.length);
+  if (p === null) return out;
+  period = p;
   const denom = (period * (period + 1)) / 2;
   for (let i = period - 1; i < x.length; i++) {
     let s = 0;
@@ -79,6 +103,9 @@ export function wma(x: number[], period: number): number[] {
 
 export function stdev(x: number[], period: number): number[] {
   const out = nan(x.length);
+  const p = win(period, x.length);
+  if (p === null) return out;
+  period = p;
   for (let i = period - 1; i < x.length; i++) {
     let m = 0;
     for (let j = i - period + 1; j <= i; j++) m += x[j];
@@ -92,6 +119,9 @@ export function stdev(x: number[], period: number): number[] {
 
 export function highest(x: number[], period: number, excludeCurrent = false): number[] {
   const out = nan(x.length);
+  const p = win(period, x.length);
+  if (p === null) return out;
+  period = p;
   const sh = excludeCurrent ? 1 : 0;
   for (let i = period - 1 + sh; i < x.length; i++) {
     let m = -Infinity;
@@ -103,6 +133,9 @@ export function highest(x: number[], period: number, excludeCurrent = false): nu
 
 export function lowest(x: number[], period: number, excludeCurrent = false): number[] {
   const out = nan(x.length);
+  const p = win(period, x.length);
+  if (p === null) return out;
+  period = p;
   const sh = excludeCurrent ? 1 : 0;
   for (let i = period - 1 + sh; i < x.length; i++) {
     let m = Infinity;
@@ -181,6 +214,7 @@ export function adx(b: OHLCV, period = 14) {
 }
 
 export function cci(b: OHLCV, period = 20): number[] {
+  period = win(period, b.c.length) ?? Infinity;
   const tp = b.c.map((c, i) => (b.h[i] + b.l[i] + c) / 3);
   const m = sma(tp, period);
   const out = nan(tp.length);
@@ -202,6 +236,9 @@ export function obv(b: OHLCV): number[] {
 /** Rolling VWAP over `period` bars using typical price. */
 export function vwap(b: OHLCV, period = 20): number[] {
   const out = nan(b.c.length);
+  const p = win(period, b.c.length);
+  if (p === null) return out;
+  period = p;
   let pv = 0;
   let vol = 0;
   for (let i = 0; i < b.c.length; i++) {
@@ -231,7 +268,10 @@ export function keltner(b: OHLCV, emaPeriod = 20, atrPeriod = 10, mult = 2) {
   return { upper: mid.map((m, i) => m + mult * a[i]), middle: mid, lower: mid.map((m, i) => m - mult * a[i]) };
 }
 
-export const roc = (c: number[], period = 10) => c.map((v, i) => (i < period ? NaN : (100 * (v - c[i - period])) / c[i - period]));
+export const roc = (c: number[], period = 10) => {
+  const p = win(period, c.length) ?? Infinity;
+  return c.map((v, i) => (i < p ? NaN : (100 * (v - c[i - p])) / c[i - p]));
+};
 
 export function williamsR(b: OHLCV, period = 14): number[] {
   const hh = highest(b.h, period);
@@ -240,6 +280,7 @@ export function williamsR(b: OHLCV, period = 14): number[] {
 }
 
 export function mfi(b: OHLCV, period = 14): number[] {
+  period = win(period, b.c.length) ?? Infinity;
   const tp = b.c.map((c, i) => (b.h[i] + b.l[i] + c) / 3);
   const out = nan(tp.length);
   for (let i = period; i < tp.length; i++) {
@@ -454,4 +495,10 @@ export const INDICATORS: IndicatorDef[] = [
   { id: 'VOLSMA', label: 'Volume SMA', description: 'Average volume over N bars', params: [P('period', 'Period', 20, 2, 200)], outputs: ['value'], pane: 'separate', compute: (b, [n]) => ({ value: sma(b.v, n) }) },
 ];
 
-export const INDICATOR_MAP: Record<string, IndicatorDef> = Object.fromEntries(INDICATORS.map((d) => [d.id, d]));
+/**
+ * Null-prototype lookup, so ids such as "constructor" or "__proto__" from a share link or a
+ * hand-edited file resolve to undefined instead of an inherited Object.prototype member.
+ */
+export const INDICATOR_MAP: Record<string, IndicatorDef> = Object.assign(Object.create(null) as Record<string, IndicatorDef>, Object.fromEntries(INDICATORS.map((d) => [d.id, d])));
+
+export const isIndicatorId = (id: unknown): id is string => typeof id === 'string' && Object.hasOwn(INDICATOR_MAP, id);

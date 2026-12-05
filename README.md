@@ -1,12 +1,13 @@
 <div align="center">
 
-<img src="docs/banner.png" alt="Placebo: is your trading edge real, or just a placebo?" width="100%"/>
+<img src="docs/banner.png" alt="Placebo: does your trading rule beat random timing?" width="100%"/>
 
-**Backtest a trading idea on any stock, ETF or crypto in 30 seconds, right in your browser,
-and find out whether the edge is real or just a placebo.**
+**Backtest a trading rule on a stock, ETF or crypto pair in your browser and find out whether
+it beats random timing, or whether the edge is just a placebo.**
 
-A no-code rule builder, 22 tested indicators, realistic execution with no look-ahead, and a parameter optimizer
-that validates out-of-sample so you can tell an edge from curve-fitting. No Python, no signup, no data subscriptions.
+You write the entry and exit rules without code, Placebo replays them day by day with next-open fills and real
+costs, and then it compares the result against 500 random-entry strategies and checks the best settings on data
+the optimizer never saw. There is nothing to install, no account and no data subscription.
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/I-can-do-everything/placebo)
 [![Deploy to Cloudflare Pages](https://img.shields.io/badge/Deploy-Cloudflare%20Pages-f38020?logo=cloudflare&logoColor=white)](https://dash.cloudflare.com/?to=/:account/pages/new/provider/github)
@@ -15,6 +16,18 @@ that validates out-of-sample so you can tell an edge from curve-fitting. No Pyth
 ![Placebo](docs/main.png)
 
 </div>
+
+## Using it
+
+Open the site and choose **Open the app**, or go straight to `/app/`. The backtester is laid out as three numbered
+steps. In step 1 you pick a ticker (24 are bundled, any other Yahoo Finance symbol is fetched live, or you can upload
+a CSV) and, if you like, a range of years. In step 2 you start from a template or write your own entry and exit
+conditions, then add stops, a profit target, a time limit and your trading costs. Step 3 updates as you type: it
+opens with a summary paragraph and the two findings that matter most (the t-test and the placebo test), followed by
+the key figures, the equity curve and every statistic. The Trades tab lists each trade and exports them as CSV, and
+the Optimize and validate tab sweeps one or two settings on the earlier part of the history and tests the winner
+on the later part. **Copy link** puts the whole strategy in a URL you can share, and the theme switch in the header
+follows your system setting until you pick Light or Dark.
 
 ## Why the name
 
@@ -53,13 +66,14 @@ returns are distributed.
 | **Rule builder** | Entry and exit groups with ALL/ANY logic. Compare price, any indicator output, or a number with *crosses above*, *crosses below*, *is above* or *is below*. Long or short. |
 | **22 indicators** | SMA, EMA, WMA, Bollinger Bands (+%B, width), Keltner, Donchian, rolling VWAP, Supertrend, Parabolic SAR, RSI, MACD, Stochastic, ADX/DMI, ATR, ATR%, CCI, ROC, Williams %R, MFI, Z-score, OBV, Volume SMA. |
 | **Risk management** | Stop loss, take profit, trailing stop, max holding period, position size (% of equity). |
-| **Charting** | TradingView `lightweight-charts`: candles, overlays, oscillator panes with reference levels, and entry/exit markers labelled with trade P&L. |
+| **Charting** | TradingView `lightweight-charts`: monochrome candles (hollow up, filled down), indicator overlays, oscillator panes with reference levels, and entry and exit markers, with exits labelled by their return wherever there is room. |
 | **Placebo test** | 500 random-entry placebo runs with matched trades, holding periods and costs, a histogram of their returns, and a p-value for your strategy. |
 | **Analytics** | CAGR, Sharpe, Sortino, Calmar, max drawdown, win rate, profit factor, payoff, expectancy, exposure, streaks, MAE/MFE per trade, and the buy-and-hold comparison. |
 | **Optimizer** | 1-D or 2-D grid search (up to 625 backtests), an interactive heatmap, and an **in-sample / out-of-sample split** with an overfitting verdict. Identical indicators are linked, so tuning `SMA(50)` updates the entry *and* exit rules together. |
 | **7 templates** | Golden Cross, RSI(2) mean reversion, MACD trend, Bollinger dip, Donchian/Turtle breakout, Supertrend, ADX-filtered EMA cross. |
 | **Data** | 24 bundled tickers (SPY, QQQ, IWM, sector ETFs, mega-caps, BTC and ETH) with daily OHLCV from 2005. **Any Yahoo Finance ticker** loads live through a serverless function. You can also upload a CSV from your broker, TradingView or Stooq. |
 | **Portable** | The whole strategy lives in the URL, so share links reproduce the exact backtest. Export or import strategies as JSON and trades as CSV. |
+| **Readable and accessible** | Light and dark themes (following your system setting, with a manual switch), keyboard support throughout, a text summary and table view for every chart, and color pairs checked against WCAG 2.2 AA. |
 
 <table>
 <tr>
@@ -72,20 +86,50 @@ returns are distributed.
 
 ```bash
 npm install
-npm run dev     # http://localhost:5173 (live tickers work in dev too)
-npm test        # indicator, engine and optimizer tests
+npm run dev     # landing page at http://localhost:5173/, the backtester at /app/ (live tickers work in dev too)
+npm test        # indicator, engine, optimizer, link validation, CSV and /api/bars tests
 npm run build   # static site in dist/
 ```
 
+The site has two pages. The landing page at `/` explains the tool and shows a live placebo test computed
+in the browser, and the backtester itself lives at `/app/`. Both are built by Vite as separate entry points
+(`index.html` and `app/index.html`). Links shared before the move, which look like `/#s=SPY&q=...`, are
+forwarded to `/app/` with their hash and query intact by `public/forward.js` before the landing page paints.
+Only URLs whose `q=` decodes to a strategy are forwarded, so tracking parameters that social sites add (such as
+`?s=20`) leave visitors on the landing page.
+
 ## Deploy for free
 
-The app is static, plus one optional function (`/api/bars`) for tickers that aren't bundled.
+The site is static, plus one optional function (`/api/bars`) for tickers that aren't bundled. The build
+writes `dist/index.html` (landing) and `dist/app/index.html` (backtester); both hosts serve directory index
+files directly, so no rewrites are needed.
 
-- **Vercel:** import the repo. Vite is auto-detected, and `api/bars.ts` becomes a Vercel Function.
-- **Cloudflare Pages:** connect the repo with build command `npm run build` and output `dist`. `functions/api/bars.ts` becomes a Pages Function. You can also run `npm run build && npx wrangler pages deploy`.
-- **Any static host** (GitHub Pages, Netlify, S3): works with the bundled tickers and CSV upload.
+- **Vercel:** import the repo. Vite is auto-detected, and `api/bars.ts` becomes a Vercel Function. Security and cache headers come from `vercel.json`.
+- **Cloudflare Pages:** connect the repo with build command `npm run build` and output `dist`. `functions/api/bars.ts` becomes a Pages Function, and `public/_headers` sets the same headers as `vercel.json`. You can also run `npm run build && npx wrangler pages deploy`.
+- **Any static host** (GitHub Pages, Netlify, S3): works with the bundled tickers and CSV upload, as long as `/app/` serves `app/index.html`.
 
-`.github/workflows/refresh-data.yml` refreshes the bundled snapshot weekly.
+Both header files ship a strict Content Security Policy (`script-src 'self'`, no inline scripts or styles), so the
+theme and legacy-link scripts are small files in `public/` rather than inline snippets. Keep the two files in sync
+when you change either.
+
+`.github/workflows/refresh-data.yml` refreshes the bundled snapshot weekly. Both workflows pin their actions to
+commit SHAs (Dependabot keeps them current), and the refresh job installs dependencies without running their
+install scripts and only receives write access in the step that pushes.
+
+### The `/api/bars` function
+
+The function is a thin, same-origin proxy to Yahoo Finance's daily chart endpoint. It sends no CORS header, so
+other websites cannot read it from their visitors' browsers. Each ticker has exactly one URL: lower case, extra
+spaces or extra parameters get a 301 to `/api/bars?symbol=TICKER`, so the CDN keeps one cache entry per ticker.
+Prices are cached for 12 hours and unknown tickers for 10 minutes; the upstream call times out after 8 seconds
+and returns a generic message. On Cloudflare Pages the function stores responses with the Cache API, because
+Pages Functions output is not cached by the CDN on its own. Cloudflare documents the Cache API as working on
+custom domains, so the caching may not show on a `*.pages.dev` hostname. If you want a hard per-visitor limit as well, both hosts offer a
+free rate-limiting rule for `/api/*` in their dashboards (Vercel Firewall, Cloudflare WAF).
+
+Strategies that arrive from a link or an **Open JSON** file are validated in `src/lib/validate.ts` before they
+reach the builder or the engine: unknown indicators, malformed rules and wrong types are rejected with a notice,
+and out-of-range numbers are moved to the nearest value the UI allows.
 
 ## Strategy format
 
@@ -119,6 +163,9 @@ src/core/          framework-free TypeScript, fully unit-tested
   placebo.ts       placebo test against random entries with matched exposure
   optimize.ts      grid search with in-sample / out-of-sample validation
 src/components/    React UI (rule builder, charts, results, optimizer)
+src/landing/       landing page
+src/index.css      design tokens for the light and dark themes (colors, type scale, radii)
+public/theme.js    sets the theme before first paint; public/forward.js forwards old share links to /app/
 server/yahoo.ts    shared OHLCV fetcher for both serverless adapters and the dev server
 api/  functions/   Vercel and Cloudflare adapters
 ```
@@ -146,3 +193,11 @@ future results. Data comes from Yahoo Finance and is provided as-is.
 
 ## License
 [MIT](LICENSE)
+
+## Author
+Placebo is built by **Murtaza Qureshi**, a software solutions developer who works as a full-stack developer,
+AI/ML engineer and creative designer.
+
+- GitHub: [I-can-do-everything](https://github.com/I-can-do-everything)
+- LinkedIn: [murtaza-qureshi](https://www.linkedin.com/in/murtaza-qureshi/)
+- Website: [murtaza-qureshi.vercel.app](https://murtaza-qureshi.vercel.app/)

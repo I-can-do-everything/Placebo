@@ -1,70 +1,306 @@
 @import 'tailwindcss';
 
-@theme {
-  --color-bg: #0f0f10;
-  --color-panel: #191919;
-  --color-panel-2: #212121;
-  --color-line: #2c2c2c;
-  --color-ink: #efefef;
-  --color-ink-2: #9c9c9c;
-  --color-ink-3: #6b6b6b;
-  --color-s1: #338ced;
-  --color-s2: #e76624;
-  --color-s3: #00a888;
-  --color-s4: #d28e05;
-  --color-s5: #e24d8b;
-  --color-s6: #0aac23;
-  --color-s7: #9887ef;
-  --color-s8: #eb6263;
-  --color-good: #0aac23;
-  --color-bad: #dc3c3d;
-  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-display: 'Instrument Serif', 'Iowan Old Style', Georgia, serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-}
+/*
+ * Placebo design system.
+ *
+ * Character: a clinical lab report. Neutral graphite and white, ruled hairlines,
+ * one cobalt accent for the strategy under test and a vermilion accent for the
+ * control group (placebo runs, buy and hold). Archivo for text, Red Hat Mono for
+ * figures. Every color below is a semantic token with a light and a dark value;
+ * components never use raw hex.
+ *
+ * Contrast (WCAG 2.2, measured): ink / ink-2 / ink-3 clear 4.5:1 on bg, surface
+ * and surface-2 in both themes; accent, control and the status inks clear 4.5:1
+ * as text; edge (control borders) clears 3:1 against bg and surface.
+ */
 
 :root {
+  color-scheme: light;
+  --bg: #fcfcfd;
+  --surface: #ffffff;
+  --surface-2: #f3f4f6;
+  --line: #e3e5e9; /* decorative hairlines and table rules */
+  --edge: #858a96; /* boundaries of interactive controls, 3:1 */
+  --ink: #16181d;
+  --ink-2: #474c57;
+  --ink-3: #626774;
+  --accent: #2348d4;
+  --accent-hover: #1b3aae;
+  --accent-ink: #ffffff; /* text on an accent fill */
+  --accent-wash: #eef1fd;
+  --control: #c2410c;
+  --control-wash: #fdf1ec;
+  --focus: #2348d4;
+  --good: #137a3a;
+  --good-wash: #edf7f0;
+  --warn: #8f5300;
+  --warn-wash: #fbf4e8;
+  --bad: #b42318;
+  --bad-wash: #fdf0ef;
+  --shadow: 0 1px 2px rgb(22 24 29 / 0.06), 0 8px 24px rgb(22 24 29 / 0.08);
+
+  /* Charts. Categorical order validated with the dataviz validator against
+     the chart surface (#ffffff light, #1a1c20 dark), adjacent pairs, all pass. */
+  --chart-1: #2348d4; /* cobalt: the strategy */
+  --chart-2: #c2410c; /* vermilion: the control (buy and hold, placebo runs) */
+  --chart-3: #008c7a;
+  --chart-4: #b7791f;
+  --chart-5: #8b5cf6;
+  --chart-6: #c0267e;
+  --chart-grid: #eceef1;
+  --chart-axis: #c9ccd3;
+  --chart-candle: #5b606c;
+  --chart-div-neg: #c2410c;
+  --chart-div-mid: #e6e8ec;
+  --chart-div-pos: #2348d4;
+}
+
+:root[data-theme='dark'] {
   color-scheme: dark;
+  --bg: #131417;
+  --surface: #1a1c20;
+  --surface-2: #22252a;
+  --line: #2d3036;
+  --edge: #6b707b;
+  --ink: #ececee;
+  --ink-2: #b8bbc3;
+  --ink-3: #9599a3;
+  --accent: #7b93ff;
+  --accent-hover: #9aadff;
+  --accent-ink: #0f1115;
+  --accent-wash: #1f2540;
+  --control: #ff7a45;
+  --control-wash: #33201a;
+  --focus: #9aadff;
+  --good: #4cc38a;
+  --good-wash: #15291f;
+  --warn: #e5ad45;
+  --warn-wash: #2d2414;
+  --bad: #ff7b72;
+  --bad-wash: #331b1a;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 10px 28px rgb(0 0 0 / 0.45);
+
+  --chart-1: #7b93ff;
+  --chart-2: #f26a32;
+  --chart-3: #22a896;
+  --chart-4: #c0912a;
+  --chart-5: #a786f5;
+  --chart-6: #e0609f;
+  --chart-grid: #26292e;
+  --chart-axis: #3b3f46;
+  --chart-candle: #a3a7b0;
+  --chart-div-neg: #f26a32;
+  --chart-div-mid: #33363c;
+  --chart-div-pos: #7b93ff;
 }
 
-body {
-  @apply bg-bg text-ink antialiased;
-  font-feature-settings: 'tnum' 1, 'cv11' 1;
+/* Without JavaScript the theme script never runs; follow the OS setting. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --bg: #131417;
+    --surface: #1a1c20;
+    --surface-2: #22252a;
+    --line: #2d3036;
+    --edge: #6b707b;
+    --ink: #ececee;
+    --ink-2: #b8bbc3;
+    --ink-3: #9599a3;
+    --accent: #7b93ff;
+    --accent-hover: #9aadff;
+    --accent-ink: #0f1115;
+    --accent-wash: #1f2540;
+    --control: #ff7a45;
+    --control-wash: #33201a;
+    --focus: #9aadff;
+    --good: #4cc38a;
+    --good-wash: #15291f;
+    --warn: #e5ad45;
+    --warn-wash: #2d2414;
+    --bad: #ff7b72;
+    --bad-wash: #331b1a;
+  }
 }
 
-.recharts-cartesian-grid line {
-  stroke: #2c2c2c;
-}
-.recharts-text {
-  fill: #9c9c9c;
-  font-size: 11px;
-}
-.recharts-cartesian-axis-line,
-.recharts-cartesian-axis-tick-line {
-  stroke: #3a3a3a;
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-edge: var(--edge);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-wash: var(--accent-wash);
+  --color-control: var(--control);
+  --color-control-wash: var(--control-wash);
+  --color-focus: var(--focus);
+  --color-good: var(--good);
+  --color-good-wash: var(--good-wash);
+  --color-warn: var(--warn);
+  --color-warn-wash: var(--warn-wash);
+  --color-bad: var(--bad);
+  --color-bad-wash: var(--bad-wash);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --shadow-pop: var(--shadow);
 }
 
-input[type='range'] {
-  accent-color: #338ced;
+@theme {
+  --font-sans: 'Archivo Variable', 'Archivo', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'Red Hat Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Type scale (rem, 16px root). Nothing below 12px. */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 0.9375rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.0625rem;
+  --text-lg--line-height: 1.625rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.625rem;
+  --text-2xl--line-height: 2.125rem;
+  --text-3xl: 2.125rem;
+  --text-3xl--line-height: 2.5rem;
+  --text-4xl: 2.75rem;
+  --text-4xl--line-height: 3.125rem;
+
+  /* Radius scale: small and squared off, like ruled paper. */
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+  --radius-xl: 8px;
+
+  /* Spacing uses Tailwind's 4px base (1 = 4px). Section rhythm: 4, 6, 10, 16. */
 }
 
-::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-::-webkit-scrollbar-thumb {
-  background: #2c2c2c;
-  border-radius: 8px;
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  /* Figures: tabular so columns of numbers line up. */
+  .font-mono,
+  table,
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+  ::selection {
+    background: var(--accent-wash);
+    color: var(--ink);
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+  input[type='checkbox'],
+  input[type='radio'],
+  input[type='range'] {
+    accent-color: var(--accent);
+  }
+  input[type='checkbox'] {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+  }
+  [hidden] {
+    display: none !important;
+  }
+  dialog::backdrop {
+    background: rgb(10 11 13 / 0.55);
+  }
 }
 
-/* Brand wordmark: italic display serif with a soft silver sheen */
-.brand-wordmark {
-  font-family: var(--font-display);
-  font-style: italic;
-  font-weight: 400;
-  letter-spacing: -0.01em;
-  background: linear-gradient(100deg, #ffffff 0%, #d9dde3 45%, #8fb9ec 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+@layer components {
+  /* Display headings use Archivo's width axis, slightly expanded. */
+  .display {
+    font-stretch: 112%;
+    font-weight: 650;
+    letter-spacing: -0.015em;
+  }
+  .skip-link {
+    position: absolute;
+    left: 12px;
+    top: -60px;
+    z-index: 100;
+    padding: 8px 14px;
+    border-radius: var(--radius-md);
+    background: var(--accent);
+    color: var(--accent-ink);
+    font-weight: 600;
+  }
+  .skip-link:focus {
+    top: 10px;
+  }
+  .skeleton {
+    background: linear-gradient(90deg, var(--surface-2) 0%, var(--line) 50%, var(--surface-2) 100%);
+    background-size: 200% 100%;
+    animation: shimmer 1.4s ease-in-out infinite;
+    border-radius: var(--radius-md);
+  }
+  .link {
+    color: var(--accent);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+  .link:hover {
+    text-decoration-thickness: 2px;
+  }
+  .scroll-thin {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+/* Short transitions, and none at all for people who asked for less motion. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (forced-colors: active) {
+  :focus-visible {
+    outline-color: Highlight;
+  }
 }
