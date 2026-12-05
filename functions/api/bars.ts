@@ -1,6 +1,6 @@
 // Cloudflare Pages Function: GET /api/bars?symbol=SPY
-import { handleBarsRequest } from '../../server/yahoo';
-import { withEdgeCache } from '../../server/edge-cache';
+import { handleBarsRequest } from '../../server/yahoo.js';
+import { withEdgeCache } from '../../server/edge-cache.js';
 
 /**
  * Pages Functions responses are not stored by the CDN on their own, so without the Cache API every

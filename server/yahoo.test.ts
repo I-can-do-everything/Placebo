@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { handleBarsRequest, isValidSymbol } from './yahoo';
+import { handleBarsRequest, isValidSymbol } from './yahoo.js';
 
 const chart = (symbol: string) => ({
   chart: {
@@ -151,7 +151,7 @@ describe('hourly series from Yahoo', () => {
 
 describe('exchange local time', () => {
   it('follows daylight saving time instead of the offset on the day of the request', async () => {
-    const { localOffset } = await import('./yahoo');
+    const { localOffset } = await import('./yahoo.js');
     const ny = localOffset('America/New_York', -18000);
     expect(ny(Date.UTC(2026, 6, 1, 13, 30) / 1000)).toBe(-4 * 3600);
     expect(ny(Date.UTC(2026, 11, 1, 14, 30) / 1000)).toBe(-5 * 3600);

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { onRequestGet } from '../functions/api/bars';
+import { onRequestGet } from '../functions/api/bars.js';
 
 afterEach(() => vi.unstubAllGlobals());
 

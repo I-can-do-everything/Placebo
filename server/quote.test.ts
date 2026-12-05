@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { handleQuoteRequest, quoteCacheControl } from './quote';
-import { onRequestGet } from '../functions/api/quote';
+import { handleQuoteRequest, quoteCacheControl } from './quote.js';
+import { onRequestGet } from '../functions/api/quote.js';
 
 // Friday 2026-12-04: the regular session runs 14:30 to 21:00 UTC (09:30 to 16:00 in New York).
 const OPEN = 1796394600;

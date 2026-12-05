@@ -1,6 +1,6 @@
 // Cloudflare Pages Function: GET /api/quote?symbol=SPY
-import { handleQuoteRequest } from '../../server/quote';
-import { withEdgeCache } from '../../server/edge-cache';
+import { handleQuoteRequest } from '../../server/quote.js';
+import { withEdgeCache } from '../../server/edge-cache.js';
 
 /**
  * Same handler as on Vercel. Pages passes variables and secrets in `env`, not process.env: add

@@ -13,7 +13,7 @@
  * history up to date: the bundled snapshot and the 12-hour cache of /api/bars can lag by a day or
  * more, and the last bar of a session in progress changes with every trade.
  */
-import { getChart, isValidSymbol, localOffset, MISS_CACHE, NotFoundError, parseChart, reply, TimeoutError, type Bars } from './yahoo';
+import { getChart, isValidSymbol, localOffset, MISS_CACHE, NotFoundError, parseChart, reply, TimeoutError, type Bars } from './yahoo.js';
 
 export interface Quote {
   symbol: string;
