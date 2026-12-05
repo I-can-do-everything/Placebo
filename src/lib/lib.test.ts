@@ -73,10 +73,22 @@ describe('strategy validation (share links and Open JSON)', () => {
 
 describe('share links', () => {
   it('round-trips a session', () => {
-    const s = { symbol: 'QQQ', strategy: TEMPLATES[1].strategy, startYear: 2010, endYear: 2020 };
+    const s = { symbol: 'QQQ', strategy: TEMPLATES[1].strategy, startYear: 2010, endYear: 2020, interval: '1d' as const };
     const { session, issue } = decodeSessionChecked('#' + encodeSession(s));
     expect(issue).toBeNull();
     expect(session).toEqual(s);
+    expect(encodeSession(s)).not.toMatch(/[&]i=/);
+  });
+
+  it('carries the bar size, and reads links without one as daily', () => {
+    for (const interval of ['1h', '1wk', '1mo'] as const) {
+      const s = { symbol: 'BTC-USD', strategy: TEMPLATES[0].strategy, startYear: null, endYear: null, interval };
+      expect(decodeSessionChecked('#' + encodeSession(s)).session).toEqual(s);
+    }
+    expect(decodeSessionChecked(`#s=SPY&q=${b64(base())}`).session.interval).toBe('1d');
+    const odd = decodeSessionChecked(`#s=SPY&i=3m&q=${b64(base())}`);
+    expect(odd.session.interval).toBe('1d');
+    expect(odd.issue?.tone).toBe('warn');
   });
 
   it('falls back to the default strategy with a notice when the link is invalid', () => {
@@ -224,6 +236,18 @@ describe('plain words', () => {
     expect(w).not.toMatch(/bps|SMA\(/);
     expect(strategyWords({ ...defaultStrategy(), side: 'short' }, 'QQQ')).toContain('Sell QQQ short');
   });
+  it('names periods by the bar size', () => {
+    const w = strategyWords(defaultStrategy(), 'SPY', '1wk');
+    expect(w).toContain('50-week average price');
+    expect(w).toContain("next week's open");
+    expect(w).not.toMatch(/-day/);
+    const h = strategyWords({ ...defaultStrategy(), risk: { ...defaultStrategy().risk, maxBars: 8 } }, 'BTC-USD', '1h');
+    expect(h).toContain('200-hour average price');
+    expect(h).toContain('a limit of 8 hours per trade');
+    expect(strategyWords(defaultStrategy(), 'SPY')).toContain('50-day average price');
+    expect(longestLookback(defaultStrategy(), '1mo')?.words).toBe('the 200-month average price');
+  });
+
   it('finds the longest warm-up', () => {
     expect(longestLookback(defaultStrategy())?.bars).toBe(200);
     expect(longestLookback(TEMPLATES.find((t) => t.key === 'macd-trend')!.strategy)?.bars).toBe(200);

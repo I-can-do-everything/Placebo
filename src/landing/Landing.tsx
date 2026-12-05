@@ -15,7 +15,7 @@ import { REPO_URL } from '../lib/author';
 
 const SAMPLE = TEMPLATES.find((t) => t.key === 'rsi-reversion') ?? TEMPLATES[0];
 const SAMPLE_SYMBOL = 'SPY';
-const SAMPLE_URL = `/app/#${encodeSession({ symbol: SAMPLE_SYMBOL, strategy: SAMPLE.strategy, startYear: null, endYear: null })}`;
+const SAMPLE_URL = `/app/#${encodeSession({ symbol: SAMPLE_SYMBOL, strategy: SAMPLE.strategy, startYear: null, endYear: null, interval: '1d' })}`;
 
 const primaryCls =
   'inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-accent px-5 text-base font-semibold text-accent-ink transition-colors duration-150 hover:bg-accent-hover';

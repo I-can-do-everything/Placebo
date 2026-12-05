@@ -37,12 +37,19 @@ function rng(seed: number) {
   };
 }
 
-export function placeboTest(bars: Bars, result: BacktestResult, strategy: Strategy, opts: { runs?: number; seed?: number } = {}): PlaceboResult | null {
+/**
+ * `perRunSeed` restarts the random numbers at the start of every run, from the seed and the run
+ * number. The breadth test uses it so that run r of every symbol in a basket draws the same
+ * numbers: when the symbols share a calendar and trade about as often, their placebo trades
+ * then fall at about the same dates, as the real strategy's trades on correlated markets do.
+ */
+export function placeboTest(bars: Bars, result: BacktestResult, strategy: Strategy, opts: { runs?: number; seed?: number; perRunSeed?: boolean } = {}): PlaceboResult | null {
   const trades = result.trades;
   const n = trades.length;
   if (n === 0) return null;
   const runs = opts.runs ?? 500;
-  const rand = rng(opts.seed ?? 1);
+  const seed = opts.seed ?? 1;
+  let rand = rng(seed);
   const size = Math.min(Math.max(strategy.sizePct, 1), 100) / 100;
   const cost = (strategy.costs.slippageBps + strategy.costs.commissionBps) / 10_000;
   const dir = strategy.side === 'long' ? 1 : -1;
@@ -68,6 +75,7 @@ export function placeboTest(bars: Bars, result: BacktestResult, strategy: Strate
   const order = durations.slice();
   const cuts = new Array<number>(n);
   for (let r = 0; r < runs; r++) {
+    if (opts.perRunSeed) rand = rng(Math.imul(seed, 0x9e3779b1) ^ Math.imul(r + 1, 0x85ebca6b));
     // shuffle holding periods (Fisher-Yates)
     for (let i = order.length - 1; i > 0; i--) {
       const j = Math.floor(rand() * (i + 1));

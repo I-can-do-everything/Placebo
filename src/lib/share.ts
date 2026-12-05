@@ -1,6 +1,7 @@
 import type { Strategy } from '../core/strategy';
 import { defaultStrategy } from '../core/strategy';
 import { checkStrategy } from './validate';
+import { isInterval, type Interval } from '../core/timeframe';
 
 export interface Session {
   /** A ticker such as SPY, or "@NAME" for a CSV the user uploaded (never sent to the data service). */
@@ -8,6 +9,8 @@ export interface Session {
   strategy: Strategy;
   startYear: number | null;
   endYear: number | null;
+  /** Bar size. Daily links leave it out, so links made before bar sizes existed still open. */
+  interval: Interval;
 }
 
 /** A problem found while reading a link, phrased for a notice. */
@@ -29,7 +32,7 @@ const toB64 = (s: string) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g
 const fromB64 = (s: string) => decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/'))));
 
 export function encodeSession(s: Session): string {
-  return `s=${encodeURIComponent(s.symbol)}&from=${s.startYear ?? ''}&to=${s.endYear ?? ''}&q=${toB64(JSON.stringify(s.strategy))}`;
+  return `s=${encodeURIComponent(s.symbol)}${s.interval && s.interval !== '1d' ? `&i=${s.interval}` : ''}&from=${s.startYear ?? ''}&to=${s.endYear ?? ''}&q=${toB64(JSON.stringify(s.strategy))}`;
 }
 
 /** True when a hash or query string carries a strategy (q=), as every real share link does. */
@@ -73,7 +76,11 @@ export function decodeSessionChecked(hash: string): { session: Session; issue: L
   let startYear = yr('from');
   let endYear = yr('to');
   if (startYear != null && endYear != null && startYear > endYear) [startYear, endYear] = [endYear, startYear];
-  return { session: { symbol: isValidSessionSymbol(sym) ? sym : 'SPY', strategy, startYear, endYear }, issue };
+  const i = q.get('i');
+  const interval: Interval = isInterval(i) ? i : '1d';
+  if (i && !isInterval(i) && !issue)
+    issue = { tone: 'warn', title: 'The bar size in this link is not one Placebo offers', text: 'Daily bars are used instead. Choose hourly, weekly or monthly bars in step 1 if that is what the link meant.' };
+  return { session: { symbol: isValidSessionSymbol(sym) ? sym : 'SPY', strategy, startYear, endYear, interval }, issue };
 }
 
 export function decodeSession(hash: string): Session {

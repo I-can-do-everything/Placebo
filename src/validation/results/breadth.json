@@ -1,0 +1,152 @@
+{
+ "split": "held-out",
+ "tickers": 33,
+ "basketSize": 8,
+ "runs": 500,
+ "alpha": 0.05,
+ "quick": false,
+ "table": [
+  {
+   "scenario": "coin-shared",
+   "baskets": 300,
+   "meanSymbols": 8,
+   "single": {
+    "rate": 0.05,
+    "n": 300,
+    "moe": 0.0246628
+   },
+   "combined-common": {
+    "rate": 0.0466667,
+    "n": 300,
+    "moe": 0.0238683
+   },
+   "combined-independent": {
+    "rate": 0.163333,
+    "n": 300,
+    "moe": 0.041832
+   },
+   "count-binomial": {
+    "rate": 0.03,
+    "n": 300,
+    "moe": 0.0193038
+   },
+   "fisher": {
+    "rate": 0.156667,
+    "n": 300,
+    "moe": 0.0411323
+   }
+  },
+  {
+   "scenario": "rules-joint",
+   "baskets": 300,
+   "meanSymbols": 8,
+   "single": {
+    "rate": 0.0433333,
+    "n": 300,
+    "moe": 0.0230402
+   },
+   "combined-common": {
+    "rate": 0.0366667,
+    "n": 300,
+    "moe": 0.0212676
+   },
+   "combined-independent": {
+    "rate": 0.0533333,
+    "n": 300,
+    "moe": 0.0254269
+   },
+   "count-binomial": {
+    "rate": 0.01,
+    "n": 300,
+    "moe": 0.0112593
+   },
+   "fisher": {
+    "rate": 0.0433333,
+    "n": 300,
+    "moe": 0.0230402
+   }
+  },
+  {
+   "scenario": "edge-0.1",
+   "baskets": 100,
+   "meanSymbols": 8,
+   "single": {
+    "rate": 0.11,
+    "n": 100,
+    "moe": 0.0613264
+   },
+   "combined-common": {
+    "rate": 0.17,
+    "n": 100,
+    "moe": 0.073624
+   },
+   "combined-independent": {
+    "rate": 0.22,
+    "n": 100,
+    "moe": 0.0811923
+   },
+   "count-binomial": {
+    "rate": 0.07,
+    "n": 100,
+    "moe": 0.0500088
+   },
+   "fisher": {
+    "rate": 0.23,
+    "n": 100,
+    "moe": 0.0824832
+   }
+  },
+  {
+   "scenario": "edge-0.2",
+   "baskets": 100,
+   "meanSymbols": 8,
+   "single": {
+    "rate": 0.25,
+    "n": 100,
+    "moe": 0.0848705
+   },
+   "combined-common": {
+    "rate": 0.54,
+    "n": 100,
+    "moe": 0.0976859
+   },
+   "combined-independent": {
+    "rate": 0.61,
+    "n": 100,
+    "moe": 0.095599
+   },
+   "count-binomial": {
+    "rate": 0.15,
+    "n": 100,
+    "moe": 0.069986
+   },
+   "fisher": {
+    "rate": 0.6,
+    "n": 100,
+    "moe": 0.09602
+   }
+  }
+ ],
+ "pooledNull": {
+  "combined-common": {
+   "rate": 0.0416667,
+   "n": 600,
+   "moe": 0.0159894
+  },
+  "combined-independent": {
+   "rate": 0.108333,
+   "n": 600,
+   "moe": 0.0248693
+  },
+  "count-binomial": {
+   "rate": 0.02,
+   "n": 600,
+   "moe": 0.0112023
+  },
+  "fisher": {
+   "rate": 0.1,
+   "n": 600,
+   "moe": 0.024005
+  }
+ }
+}

@@ -1,0 +1,122 @@
+{
+ "tickers": [
+  "AMD",
+  "BA",
+  "BTC-USD",
+  "CAT",
+  "COST",
+  "CVX",
+  "DIA",
+  "EEM",
+  "ETH-USD",
+  "EWZ",
+  "GE",
+  "GOOGL"
+ ],
+ "from": "2010-01-04",
+ "coarse": {
+  "1wk": {
+   "bars": 9930,
+   "matched": 9930,
+   "close": {
+    "n": 9930,
+    "median": 7.02953e-8,
+    "p99": 6.59994e-7,
+    "max": 0.00000148901,
+    "within1bp": 1,
+    "within10bp": 1
+   },
+   "openHighLow": {
+    "n": 9930,
+    "median": 1.26269e-7,
+    "p99": 0.00846427,
+    "max": 0.0694368,
+    "within1bp": 0.945821,
+    "within10bp": 0.953172
+   },
+   "volume": {
+    "n": 9930,
+    "median": 0,
+    "p99": 0,
+    "max": 0,
+    "within1bp": 1,
+    "within10bp": 1
+   },
+   "offBy1bp": 538,
+   "offWithDividend": 538
+  },
+  "1mo": {
+   "bars": 2286,
+   "matched": 2276,
+   "close": {
+    "n": 2276,
+    "median": 7.32746e-8,
+    "p99": 6.93289e-7,
+    "max": 0.00000143843,
+    "within1bp": 1,
+    "within10bp": 1
+   },
+   "openHighLow": {
+    "n": 2276,
+    "median": 1.741e-7,
+    "p99": 0.0153445,
+    "max": 0.0701635,
+    "within1bp": 0.742091,
+    "within10bp": 0.776801
+   },
+   "volume": {
+    "n": 2276,
+    "median": 0,
+    "p99": 0,
+    "max": 0,
+    "within1bp": 1,
+    "within10bp": 1
+   },
+   "offBy1bp": 587,
+   "offWithDividend": 587
+  }
+ },
+ "hourly": {
+  "days": 6448,
+  "matched": 6448,
+  "close": {
+   "n": 6448,
+   "median": 0.000124267,
+   "p99": 0.00141941,
+   "max": 0.0258311,
+   "within1bp": 0.451768,
+   "within10bp": 0.979994
+  },
+  "open": {
+   "n": 6448,
+   "median": 4.22462e-8,
+   "p99": 0.00557332,
+   "max": 0.0592102,
+   "within1bp": 0.672767,
+   "within10bp": 0.932537
+  },
+  "high": {
+   "n": 6448,
+   "median": 3.46184e-8,
+   "p99": 0.00215041,
+   "max": 0.0495755,
+   "within1bp": 0.781638,
+   "within10bp": 0.969603
+  },
+  "low": {
+   "n": 6448,
+   "median": 3.50063e-8,
+   "p99": 0.00333333,
+   "max": 0.0433191,
+   "within1bp": 0.769541,
+   "within10bp": 0.9634
+  },
+  "firstBarOfDay": {
+   "09:30": 4990,
+   "00:00": 1457,
+   "13:30": 10,
+   "19:00": 2,
+   "01:00": 1
+  }
+ }
+}

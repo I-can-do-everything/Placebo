@@ -12,7 +12,8 @@
     "typecheck": "tsc",
     "test": "vitest run",
     "data": "tsx scripts/fetch-data.ts",
-    "eval": "tsx scripts/eval/run.ts"
+    "eval": "tsx scripts/eval/run.ts",
+    "symbols": "tsx scripts/fetch-symbols.ts"
   },
   "keywords": [
     "backtesting",

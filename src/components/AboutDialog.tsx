@@ -42,11 +42,12 @@ export function AboutDialog({ open, onClose }: { open: boolean; onClose: () => v
       </div>
       <div className="space-y-3 px-5 py-4 text-sm leading-6 text-ink-2">
         <p>
-          Placebo is a backtester that runs entirely in your browser. You describe when to enter and leave a position, it replays those rules bar by bar on daily data, and then it compares the
+          Placebo is a backtester that runs entirely in your browser. You describe when to enter and leave a position, it replays those rules bar by bar on hourly, daily, weekly or monthly data, and then it compares the
           result with 500 control strategies that make the same trades at random times. If the rules cannot beat random timing with the same market exposure, the edge is probably not real.
         </p>
         <p>
-          Signals are read on each day's close and filled at the next day's open, after commission and slippage. Prices come from Yahoo Finance and are adjusted for splits and dividends. This is an
+          Signals are read on each bar's close and filled at the next bar's open, after commission and slippage. Prices come from Yahoo Finance; daily, weekly and monthly bars are adjusted for
+          splits and dividends, hourly bars for splits only. The same rules can also be run across a whole basket of markets, to see whether an edge holds up beyond one ticker. This is an
           educational tool, not investment advice, and past results do not predict future ones.
         </p>
         <BuiltBy className="border-t border-line pt-3 text-ink" />

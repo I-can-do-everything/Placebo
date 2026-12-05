@@ -67,6 +67,19 @@
   },
   "spearmanPboVsRank": 0.0526491
  },
+ "breadth": {
+  "basketSize": 8,
+  "combined": {
+   "rate": 0.0416667,
+   "n": 600
+  },
+  "independent": {
+   "rate": 0.108333,
+   "n": 600
+  },
+  "powerAtEdge20": 0.54,
+  "singleAtEdge20": 0.25
+ },
  "correctness": {
   "series": 71,
   "maxRelSteady": 8.43207e-7,

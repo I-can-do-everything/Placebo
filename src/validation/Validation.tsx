@@ -8,6 +8,9 @@ import { num, pct } from '../lib/format';
 import correctness from './results/correctness.json';
 import calibration from './results/calibration.json';
 import overfitting from './results/overfitting.json';
+import breadth from './results/breadth.json';
+import breadthDev from './results/breadth-dev.json';
+import timeframes from './results/timeframes.json';
 
 /** What each indicator was compared with. */
 const REFERENCE: Record<string, string> = {
@@ -207,6 +210,8 @@ export default function Validation() {
               ['#placebo', 'Placebo test and t-test'],
               ['#ranges', 'Ranges for the headline figures'],
               ['#overfitting', 'Overfitting checks'],
+              ['#breadth', 'Across markets'],
+              ['#bars', 'Bar sizes'],
               ['#data', 'Data sources'],
             ].map(([h, t]) => (
               <a key={h} href={h} className="rounded-md border border-edge px-3 py-1.5 font-medium text-ink hover:bg-surface-2">
@@ -386,11 +391,69 @@ export default function Validation() {
           />
         </Section>
 
+        <Section id="breadth" title="The same rules across many markets">
+          <P>
+            An edge that shows up on one ticker and nowhere else is more likely luck, so the app can run the same rules on every market in a basket and test the basket as a whole: the average log
+            growth from the strategy's trades across the markets, against the same average for each placebo run. Markets in a basket move together, and the same rules trade them on about the same
+            days, so a test that treats them as independent fires too often. The shipped test draws the same random numbers for run r of every market, so its placebo trades also fall on about the
+            same dates. That design was chosen on the development half, where it fired on {pct(breadthDev.pooledNull['combined-common'].rate)} of no-edge baskets against{' '}
+            {pct(breadthDev.pooledNull['combined-independent'].rate)} for independent placebos. On the held-out half, with baskets of {breadth.basketSize} markets that share a calendar:
+          </P>
+          <Table
+            caption="Share of baskets flagged at p < 0.05, held-out tickers, with 95% margins"
+            head={['Baskets', 'Number', 'One market alone', 'Combined test (shipped)', 'Independent placebos', 'Count of markets passing', 'Fisher’s method']}
+            numeric={[1, 2, 3, 4, 5, 6]}
+            rows={breadth.table.map((r) => [
+              ({ 'coin-shared': 'No edge: one coin flip shared by every market, real prices', 'rules-joint': 'No edge: indicator rules on histories shuffled together', 'edge-0.1': 'Planted 10% edge in every market', 'edge-0.2': 'Planted 20% edge in every market' } as Record<string, string>)[r.scenario] ?? r.scenario,
+              String(r.baskets),
+              ...(['single', 'combined-common', 'combined-independent', 'count-binomial', 'fisher'] as const).map((k) => `${pct(r[k].rate)} ± ${pct(r[k].moe)}`),
+            ])}
+          />
+          <P>
+            On no-edge baskets the combined test stayed at or below its 5% level, while independent placebos and Fisher's method fired more than three times as often when every market traded on the same
+            days. Counting how many markets pass is safe but blunt: it needs three of {breadth.basketSize} before it fires, and it found a planted 20% edge in{' '}
+            {pct(breadth.table.find((r) => r.scenario === 'edge-0.2')!['count-binomial'].rate, 0)} of baskets, against {pct(breadth.table.find((r) => r.scenario === 'edge-0.2')!['combined-common'].rate, 0)} for the combined test and{' '}
+            {pct(breadth.table.find((r) => r.scenario === 'edge-0.2')!.single.rate, 0)} for one market tested alone. The app also repeats the combined test without the market that did best, so a result carried by
+            one ticker is called out, and it notes that preset baskets hold today's members, which over past years means survivors only.
+          </P>
+        </Section>
+
+        <Section id="bars" title="Hourly, weekly and monthly bars">
+          <P>
+            Weekly and monthly bars are built in the browser from the daily ones, with weeks starting on Monday. Hourly bars come from Yahoo, which keeps about two years of them and does not adjust
+            them for dividends. The engine, the indicators and the placebo test count bars, so they work unchanged; annual figures use 52 bars a year for weeks, 12 for months and, for hours, the
+            number actually seen per year, which is about 1,764 for US stocks and 8,766 for crypto. To check the bars themselves, they were compared with Yahoo's own for {timeframes.tickers.length}{' '}
+            held-out tickers.
+          </P>
+          <Table
+            caption="Bars compared with Yahoo Finance's own"
+            head={['Check', 'Bars', 'Close within 0.01%', 'Open, high and low within 0.01%']}
+            numeric={[1, 2, 3]}
+            rows={[
+              ['Weekly bars against Yahoo weekly bars', String(timeframes.coarse['1wk'].matched), pct(timeframes.coarse['1wk'].close.within1bp), pct(timeframes.coarse['1wk'].openHighLow.within1bp)],
+              ['Monthly bars against Yahoo monthly bars', String(timeframes.coarse['1mo'].matched), pct(timeframes.coarse['1mo'].close.within1bp), pct(timeframes.coarse['1mo'].openHighLow.within1bp)],
+              [
+                'Hourly bars combined into days, against official daily bars',
+                String(timeframes.hourly.matched),
+                pct(timeframes.hourly.close.within1bp),
+                pct(Math.min(timeframes.hourly.open.within1bp, timeframes.hourly.high.within1bp, timeframes.hourly.low.within1bp)),
+              ],
+            ]}
+          />
+          <P>
+            Every weekly and monthly bar whose open, high or low differs holds an ex-dividend day: Yahoo scales a whole week or month by its last day's adjustment, while Placebo adjusts each day
+            by its own. Closes and volumes match exactly. Hourly bars combined into days match the official close to within 0.1% on {pct(timeframes.hourly.close.within10bp, 0)} of days; the rest is the
+            closing auction, which prints a moment after the last hourly trade. The check also caught a bug before release: summer hours were placed an hour early, because Yahoo reports the
+            time-zone offset of the day of the request. Bars now take the offset that applied on their own day.
+          </P>
+        </Section>
+
         <Section id="data" title="Data sources">
           <P>
             All prices are daily bars from the Yahoo Finance chart API, adjusted for splits and dividends the same way the app adjusts them, from January 2005 or the first available day. Yahoo
             Finance data is provided for personal use under Yahoo's terms; the raw downloads stay in a local cache and are never committed. The simulated returns are generated by the harness
-            itself. The reference implementations are TA-Lib (BSD licence), pandas (BSD), NumPy (BSD) and SciPy (BSD).
+            itself. The reference implementations are TA-Lib (BSD licence), pandas (BSD), NumPy (BSD) and SciPy (BSD). The ticker search uses the Nasdaq Trader symbol directory of US stocks and ETFs as
+            republished by Datahub under the ODC public domain dedication, plus hand-picked indexes, currency pairs, futures and cryptocurrencies, each checked against Yahoo Finance.
           </P>
           <a href="/app/" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-accent px-5 text-base font-semibold text-accent-ink transition-colors duration-150 hover:bg-accent-hover">
             Open the app <ArrowRight size={18} aria-hidden="true" />

@@ -1,5 +1,6 @@
 import type { BacktestResult, Trade } from './engine';
 import { mean, sd, studentTSf } from './stats';
+import { barsPerYearOf } from './timeframe';
 
 export interface Stats {
   totalReturn: number;
@@ -43,17 +44,8 @@ export function drawdownSeries(eq: number[]): number[] {
   });
 }
 
-/**
- * Trading days per year for annualizing: 252 for markets that close at weekends, 365 for ones
- * that trade every day, such as crypto. Annualizing a 7-day market with 252 understated its
- * volatility and Sharpe ratio by a factor of about 1.2.
- */
-export function barsPerYearOf(days: number[], start = 0, end = days.length): number {
-  const n = end - start;
-  if (n < 30) return 252;
-  const years = (days[end - 1] - days[start]) / 365.25;
-  return years > 0 && (n - 1) / years > 300 ? 365 : 252;
-}
+/** Bars per year for annualizing; see timeframe.ts. Daily bars keep the 252 and 365 conventions. */
+export { barsPerYearOf };
 
 export function computeStats(r: BacktestResult, days: number[], barsPerYear = barsPerYearOf(days, r.start, r.end)): Stats {
   const eq = r.equity;

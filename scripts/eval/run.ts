@@ -8,8 +8,10 @@
  *                      skipped with a message if TA-Lib is missing)
  *   4. calibration     placebo test and t-test on no-edge and planted-edge strategies
  *   5. overfitting     bootstrap coverage, deflated Sharpe, PBO and walk-forward
- *   6. summary         the figures the app quotes
- *   7. report          VALIDATION.md, written from the result files
+ *   6. breadth         the combined placebo test across baskets of markets
+ *   7. timeframes      weekly, monthly and hourly bars against Yahoo Finance's own (needs the network)
+ *   8. summary         the figures the app quotes
+ *   9. report          VALIDATION.md, written from the result files
  *
  * Pass --quick for a smoke run on a few tickers (its results are not for reporting), or --dev to
  * run steps 4 and 5 on the development tickers.
@@ -40,6 +42,8 @@ if (hasTalib) step(py, ['scripts/eval/reference.py', ...args.filter((a) => a ===
 else console.log(`\nSkipping the Python reference check: ${py} cannot import talib, pandas and scipy. See scripts/eval/requirements.txt.`);
 tsx('calibration.ts', args);
 tsx('overfitting.ts', args);
+tsx('breadth.ts', args);
+if (!args.includes('--dev')) tsx('timeframes.ts', args.filter((a) => a === '--quick'));
 if (!args.includes('--quick') && !args.includes('--dev')) {
   tsx('summary.ts');
   tsx('report.ts');

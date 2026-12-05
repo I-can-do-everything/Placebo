@@ -15,7 +15,10 @@ import type { OHLCV } from './indicators';
 import { evalGroup, SeriesCache, type Strategy } from './strategy';
 
 export interface Bars extends OHLCV {
+  /** Bar times as days since 1970-01-01 in market time; fractional for intraday bars. */
   d: number[];
+  /** Bar size, such as "1d" (assumed when absent), "1wk" or "1h". The engine only counts bars. */
+  interval?: string;
 }
 
 export type ExitReason = 'signal' | 'stop' | 'target' | 'trailing' | 'time' | 'end' | 'ruin';

@@ -24,7 +24,8 @@ import type { SymbolBars } from '../lib/data';
 import { drawdownSeries } from '../core/metrics';
 import { token, type Theme } from '../lib/theme';
 import { useMedia } from '../lib/useMedia';
-import { dayISO, money, pct, signedPct } from '../lib/format';
+import { barTime, isIntraday, unitOf } from '../core/timeframe';
+import { money, pct, signedPct } from '../lib/format';
 import { Legend, ViewToggle } from './ui';
 
 /** Chart colors, read from the design tokens so both themes stay in one place (src/index.css). */
@@ -81,7 +82,7 @@ function refontWhenReady(chart: IChartApi) {
   };
 }
 
-const t = (day: number) => (day * 86400) as UTCTimestamp;
+const t = (day: number) => Math.round(day * 86400) as UTCTimestamp;
 const toLine = (days: number[], vals: number[], s: number, e: number) => {
   const out: ({ time: Time; value: number } | { time: Time })[] = [];
   for (let i = s; i < e; i++) out.push(Number.isFinite(vals[i]) ? { time: t(days[i]), value: vals[i] } : { time: t(days[i]) });
@@ -150,7 +151,7 @@ export function PriceChart({
     const chart: IChartApi = createChart(el.current, {
       ...base,
       rightPriceScale: { ...base.rightPriceScale, mode: logScale ? 1 : 0 },
-      timeScale: { ...base.timeScale, minBarSpacing: 0.05 },
+      timeScale: { ...base.timeScale, minBarSpacing: 0.05, timeVisible: isIntraday(bars.interval) },
     });
     const cache = new SeriesCache(bars);
     // Monochrome candles: rising bars are hollow, falling bars are filled, so direction never depends on color.
@@ -242,7 +243,7 @@ export function PriceChart({
     chart.timeScale().subscribeVisibleLogicalRangeChange((r) => (rangeRef.current = r));
     chart.subscribeCrosshairMove((p) => {
       const d = p.seriesData.get(candles) as { open: number; high: number; low: number; close: number } | undefined;
-      if (d && p.time) setReadout({ o: d.open, h: d.high, l: d.low, c: d.close, date: new Date((p.time as number) * 1000).toISOString().slice(0, 10) });
+      if (d && p.time) setReadout({ o: d.open, h: d.high, l: d.low, c: d.close, date: barTime((p.time as number) / 86400, bars.interval) });
       else setReadout(null);
     });
     const unfont = refontWhenReady(chart);
@@ -259,7 +260,7 @@ export function PriceChart({
   }, [bars, start, end]);
 
   const last = end - 1;
-  const r = readout ?? { o: bars.o[last], h: bars.h[last], l: bars.l[last], c: bars.c[last], date: dayISO(bars.d[last]) };
+  const r = readout ?? { o: bars.o[last], h: bars.h[last], l: bars.l[last], c: bars.c[last], date: barTime(bars.d[last], bars.interval) };
   const change = bars.c[last] / bars.c[start] - 1;
   const up = r.c >= r.o;
 
@@ -294,7 +295,7 @@ export function PriceChart({
       </div>
       <div ref={el} style={{ height: mainHeight + panes.length * paneHeight }} className="w-full" role="img" aria-label={`Price chart for ${bars.symbol}`} />
       <figcaption className="mt-2 text-sm text-ink-2">
-        Daily candles for {bars.symbol} from {dayISO(bars.d[start])} to {dayISO(bars.d[last])}: the close went from {bars.c[start].toFixed(2)} to {bars.c[last].toFixed(2)} ({signedPct(change, 1)}). Hollow
+        {unitOf(bars.interval).label} candles for {bars.symbol} from {barTime(bars.d[start], bars.interval)} to {barTime(bars.d[last], bars.interval)}: the close went from {bars.c[start].toFixed(2)} to {bars.c[last].toFixed(2)} ({signedPct(change, 1)}). Hollow
         candles closed higher than they opened and filled candles closed lower.
         {panes.length > 0 && ` Lower panes show ${panes.map((p) => p.label).join(', ')}.`}
         {result && ` ${result.trades.length} trades are marked on the chart and listed in full, with every return, on the Trades tab.`} Drag to pan and scroll or pinch to zoom.
@@ -347,7 +348,7 @@ export function EquityChart({ bars, result, initial, theme }: { bars: SymbolBars
     const base = baseOptions(c);
     const chart = createChart(el.current, {
       ...base,
-      timeScale: { ...base.timeScale, minBarSpacing: 0.01 },
+      timeScale: { ...base.timeScale, minBarSpacing: 0.01, timeVisible: isIntraday(bars.interval) },
       // This chart always shows the whole period, so the wheel scrolls the page instead of zooming.
       handleScroll: false,
       handleScale: false,

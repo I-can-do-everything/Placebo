@@ -5,6 +5,7 @@ import type { Stats } from '../core/metrics';
 import type { SymbolBars } from '../lib/data';
 import type { Theme } from '../lib/theme';
 import { dayISO, money, num, pct, signedPct } from '../lib/format';
+import { barTime } from '../core/timeframe';
 import { Button, Kpi, Notice, Panel } from './ui';
 import { EquityChart } from './Charts';
 import { ReliabilityPanel, statisticsRows } from './Reliability';
@@ -105,7 +106,7 @@ export function Results({
           <Kpi label="Win rate" value={pct(stats.winRate, 0)} sub={`of ${stats.trades} trades`} />
           <Kpi label="Profit factor" value={num(stats.profitFactor)} sub="gross profit over gross loss" hint="Gross profit divided by gross loss. Above 1 means winners outweigh losers; 1.5 or more is solid." />
           <Kpi label="Expectancy" value={signedPct(stats.expectancy, 2)} sub="average return per trade" />
-          <Kpi label="Exposure" value={pct(stats.exposure, 0)} sub={`${num(stats.avgBars, 0)} bars held on average`} hint="Share of days with an open position. Lower exposure leaves capital free for other uses." />
+          <Kpi label="Exposure" value={pct(stats.exposure, 0)} sub={`${num(stats.avgBars, 0)} bars held on average`} hint="Share of bars with an open position. Lower exposure leaves capital free for other uses." />
         </div>
       </section>
 
@@ -174,7 +175,7 @@ export function TradesTable({ bars, result }: { bars: SymbolBars; result: Backte
   const exportCsv = () => {
     const head = 'side,entry_date,entry_price,exit_date,exit_price,return_pct,pnl,bars,exit_reason,mae_pct,mfe_pct';
     const body = result.trades.map((t) =>
-      [t.side, dayISO(bars.d[t.entryIndex]), t.entryPrice.toFixed(4), dayISO(bars.d[t.exitIndex]), t.exitPrice.toFixed(4), (t.returnPct * 100).toFixed(3), t.pnl.toFixed(2), t.bars, t.reason, (t.mae * 100).toFixed(2), (t.mfe * 100).toFixed(2)].join(','),
+      [t.side, barTime(bars.d[t.entryIndex], bars.interval), t.entryPrice.toFixed(4), barTime(bars.d[t.exitIndex], bars.interval), t.exitPrice.toFixed(4), (t.returnPct * 100).toFixed(3), t.pnl.toFixed(2), t.bars, t.reason, (t.mae * 100).toFixed(2), (t.mfe * 100).toFixed(2)].join(','),
     );
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([[head, ...body].join('\n')], { type: 'text/csv' }));
@@ -235,9 +236,9 @@ export function TradesTable({ bars, result }: { bars: SymbolBars; result: Backte
           <tbody>
             {rows.map((t) => (
               <tr key={t.entryIndex} className="border-t border-line font-mono">
-                <td className="px-3 py-1.5">{dayISO(bars.d[t.entryIndex])}</td>
+                <td className="whitespace-nowrap px-3 py-1.5">{barTime(bars.d[t.entryIndex], bars.interval)}</td>
                 <td className="px-3 py-1.5 text-right">{t.entryPrice.toFixed(2)}</td>
-                <td className="px-3 py-1.5">{dayISO(bars.d[t.exitIndex])}</td>
+                <td className="whitespace-nowrap px-3 py-1.5">{barTime(bars.d[t.exitIndex], bars.interval)}</td>
                 <td className="px-3 py-1.5 text-right">{t.exitPrice.toFixed(2)}</td>
                 <td className={`px-3 py-1.5 text-right ${t.returnPct >= 0 ? 'text-good' : 'text-bad'}`}>
                   <span aria-hidden="true">{t.returnPct >= 0 ? '▲' : '▼'}</span> {signedPct(t.returnPct, 2)}

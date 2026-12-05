@@ -11,6 +11,7 @@ const read = (name: string) => JSON.parse(readFileSync(join(RESULTS, `${name}.js
 const cal = read('calibration');
 const of = read('overfitting');
 const cor = read('correctness');
+const br = read('breadth');
 
 type Rate = { rate: number; n: number };
 const pooled = (rows: { [k: string]: Rate }[]) => {
@@ -44,6 +45,14 @@ writeResult('summary', {
   deflated: { naive: of.nullSearch.naivePsrAbove95, deflated: of.nullSearch.dsrAbove95, searches: of.nullSearch.n },
   walkForward: of.realSearch.predictHoldoutSharpe,
   pbo: of.realSearch.pbo,
+  /** The breadth test's combined placebo test on no-edge baskets, and its power next to one market's test. */
+  breadth: {
+    basketSize: br.basketSize,
+    combined: { rate: br.pooledNull['combined-common'].rate, n: br.pooledNull['combined-common'].n },
+    independent: { rate: br.pooledNull['combined-independent'].rate, n: br.pooledNull['combined-independent'].n },
+    powerAtEdge20: br.table.find((r: { scenario: string }) => r.scenario === 'edge-0.2')['combined-common'].rate,
+    singleAtEdge20: br.table.find((r: { scenario: string }) => r.scenario === 'edge-0.2').single.rate,
+  },
   correctness: {
     series: steady.length,
     maxRelSteady: Math.max(...steady.map((r: { maxRel: number }) => r.maxRel)),

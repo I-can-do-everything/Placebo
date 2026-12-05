@@ -20,13 +20,15 @@ the optimizer never saw. There is nothing to install, no account and no data sub
 ## Using it
 
 Open the site and choose **Open the app**, or go straight to `/app/`. The backtester is laid out as three numbered
-steps. In step 1 you pick a ticker (24 are bundled, any other Yahoo Finance symbol is fetched live, or you can upload
-a CSV) and, if you like, a range of years. In step 2 you start from a template or write your own entry and exit
+steps. In step 1 you search for a market by ticker or name (24 are bundled, any other Yahoo Finance symbol is
+fetched live, or you can upload a price file), choose hourly, daily, weekly or monthly bars and, if you like, a range
+of years. In step 2 you start from a template or write your own entry and exit
 conditions, then add stops, a profit target, a time limit and your trading costs. Step 3 updates as you type: it
 opens with a summary paragraph and the two findings that matter most (the t-test and the placebo test), followed by
 the key figures, the equity curve and every statistic. The Trades tab lists each trade and exports them as CSV, and
 the Optimize and validate tab sweeps one or two settings on the earlier part of the history and tests the winner
-on the later part. **Copy link** puts the whole strategy in a URL you can share, and the theme switch in the header
+on the later part. The Across markets tab runs the same rules on a basket of markets, such as the 11 sector ETFs,
+the Dow 30 or ten large cryptocurrencies, with a placebo test for each and a combined test for the basket. **Copy link** puts the whole strategy in a URL you can share, and the theme switch in the header
 follows your system setting until you pick Light or Dark.
 
 ## Why the name
@@ -74,7 +76,10 @@ returns are distributed.
 | **Analytics** | CAGR, Sharpe, Sortino, Calmar, max drawdown, win rate, profit factor, payoff, expectancy, exposure, streaks, MAE/MFE per trade, and the buy-and-hold comparison. |
 | **Optimizer** | 1-D or 2-D grid search (up to 625 backtests), an interactive heatmap, and an **in-sample / out-of-sample split** with an overfitting verdict. Identical indicators are linked, so tuning `SMA(50)` updates the entry *and* exit rules together. |
 | **7 templates** | Golden Cross, RSI(2) mean reversion, MACD trend, Bollinger dip, Donchian/Turtle breakout, Supertrend, ADX-filtered EMA cross. |
-| **Data** | 24 bundled tickers (SPY, QQQ, IWM, sector ETFs, mega-caps, BTC and ETH) with daily OHLCV from 2005. **Any Yahoo Finance ticker** loads live through a serverless function. You can also upload a CSV from your broker, TradingView or Stooq. |
+| **Data** | 24 bundled tickers (SPY, QQQ, IWM, sector ETFs, mega-caps, BTC and ETH) with daily OHLCV from 2005. **Any Yahoo Finance ticker** loads live through a serverless function, found with a search over a bundled directory of about 11,800 US stocks, ETFs, indexes, currency pairs, futures and cryptocurrencies. |
+| **Bar sizes** | Hourly (about two years, live from Yahoo), daily, weekly and monthly bars. Weekly and monthly bars are built in the browser from daily ones; annualizing follows the bar size. |
+| **Breadth testing** | Run the rules on a preset basket or your own list of up to 60 tickers in a Web Worker. Each market gets its own placebo test, and the basket gets a combined placebo test that allows for markets moving together, repeated without the best market so a one-ticker edge is called out. |
+| **Price files** | Upload exports from Yahoo Finance, TradingView, Stooq (including bulk ASCII), MetaTrader 4 and 5, Binance klines, European semicolon files and most brokers, at any bar size from minutes to months. |
 | **Portable** | The whole strategy lives in the URL, so share links reproduce the exact backtest. Export or import strategies as JSON and trades as CSV. |
 | **Readable and accessible** | Light and dark themes (following your system setting, with a manual switch), keyboard support throughout, a text summary and table view for every chart, and color pairs checked against WCAG 2.2 AA. |
 
@@ -90,7 +95,7 @@ returns are distributed.
 ```bash
 npm install
 npm run dev     # landing page at http://localhost:5173/, the backtester at /app/ (live tickers work in dev too)
-npm test        # indicator, engine, optimizer, link validation, CSV and /api/bars tests
+npm test        # indicator, engine, bar sizes, breadth, optimizer, link validation, CSV dialects, search and /api/bars tests
 npm run build   # static site in dist/
 npm run eval    # the validation harness (downloads 70 tickers into .cache/, about 30 minutes); see VALIDATION.md
 ```
@@ -122,7 +127,9 @@ install scripts and only receives write access in the step that pushes.
 
 ### The `/api/bars` function
 
-The function is a thin, same-origin proxy to Yahoo Finance's daily chart endpoint. It sends no CORS header, so
+The function is a thin, same-origin proxy to Yahoo Finance's chart endpoint, for daily bars
+(`/api/bars?symbol=SPY`) and hourly ones (`/api/bars?symbol=SPY&interval=1h`, cached for 30 minutes). Bar times are
+the exchange's local time, using the exchange's time zone for each bar so daylight saving time is handled. It sends no CORS header, so
 other websites cannot read it from their visitors' browsers. Each ticker has exactly one URL: lower case, extra
 spaces or extra parameters get a 301 to `/api/bars?symbol=TICKER`, so the CDN keeps one cache entry per ticker.
 Prices are cached for 12 hours and unknown tickers for 10 minutes; the upstream call times out after 8 seconds
@@ -167,8 +174,13 @@ src/core/          framework-free TypeScript, fully unit-tested
   stats.ts         distribution functions (normal, Student t), moments, seeded random numbers
   robust.ts        bootstrap ranges, probabilistic and deflated Sharpe ratio, probability of backtest overfitting
   placebo.ts       placebo test against random entries with matched exposure
+  timeframe.ts     bar sizes: resampling to weeks and months, bar-size detection, annualizing, bar times
+  breadth.ts       the same strategy across a basket, with the combined placebo test
   optimize.ts      grid search with in-sample / out-of-sample validation, and walk-forward optimization
-src/components/    React UI (rule builder, charts, results, optimizer)
+src/components/    React UI (rule builder, ticker search, charts, results, optimizer, breadth)
+src/workers/       Web Worker that runs breadth tests off the main thread
+src/lib/csv.ts     price-file dialects; src/lib/symbols.ts and baskets.ts for the search and the presets
+scripts/fetch-symbols.ts  builds public/data/symbols.json (npm run symbols)
 src/landing/       landing page
 src/validation/    validation page and the compact results it shows (results/*.json, written by npm run eval)
 scripts/eval/      the validation harness: data download, Python reference check, calibration and overfitting studies
@@ -189,7 +201,6 @@ console.log(computeStats(result, bars.d));
 
 ## Roadmap ideas
 - Multi-symbol portfolio backtests and rotation strategies
-- Intraday timeframes
 - Web Worker for large optimizations
 
 Contributions are welcome. Please add tests for anything in `src/core`.
@@ -197,6 +208,13 @@ Contributions are welcome. Please add tests for anything in `src/core`.
 ## Disclaimer
 Educational software, not investment advice. Backtests are hypothetical and past performance does not predict
 future results. Data comes from Yahoo Finance and is provided as-is.
+
+## Data sources
+
+Prices come from the Yahoo Finance chart API (Yahoo's terms, personal use). The ticker search uses the Nasdaq
+Trader symbol directory of US-listed stocks and ETFs, as republished by Datahub under the ODC public domain
+dedication, plus hand-picked indexes, currency pairs, futures and cryptocurrencies checked against Yahoo. The full
+list, with URLs, licences and where each file lives, is in the DATA_SOURCES section of [VALIDATION.md](VALIDATION.md).
 
 ## License
 [MIT](LICENSE)

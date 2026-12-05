@@ -5,9 +5,24 @@
  */
 import { INDICATOR_MAP, isIndicatorId } from '../core/indicators';
 import { COMPARATOR_LABEL, type Operand, type RuleGroup, type Strategy } from '../core/strategy';
+import { unitOf } from '../core/timeframe';
 
 const n = (x: number) => String(x);
-const days = (x: number) => `${n(x)}-day`;
+/** The bar size the sentence is about. Set for the length of one call to strategyWords or longestLookback. */
+let U = unitOf('1d');
+const withUnit = <T>(interval: string | undefined, f: () => T): T => {
+  const prev = U;
+  U = unitOf(interval);
+  try {
+    return f();
+  } finally {
+    U = prev;
+  }
+};
+const days = (x: number) => `${n(x)}-${U.adj}`;
+const bars = (x: number) => `${n(x)} ${x === 1 ? U.one : U.many}`;
+/** "daily", "hourly", "weekly", "15-minute" */
+const per = () => U.label.toLowerCase();
 
 type Ind = Extract<Operand, { type: 'indicator' }>;
 
@@ -49,18 +64,18 @@ function indicatorWords(o: Ind): string {
       return `the ${out ?? o.output} of the ${days(p[0])} Keltner Channel`;
     case 'DC':
       return o.output === 'upper'
-        ? `the highest high of the previous ${n(p[0])} days`
+        ? `the highest high of the previous ${bars(p[0])}`
         : o.output === 'lower'
-          ? `the lowest low of the previous ${n(p[0])} days`
-          : `the midpoint of the previous ${n(p[0])} days' range`;
+          ? `the lowest low of the previous ${bars(p[0])}`
+          : `the midpoint of the range over the previous ${bars(p[0])}`;
     case 'MACD':
-      return o.output === 'macd' ? `the MACD line (${n(p[0])}-day minus ${n(p[1])}-day exponential average)` : `the MACD ${out ?? o.output}`;
+      return o.output === 'macd' ? `the MACD line (${days(p[0])} minus ${days(p[1])} exponential average)` : `the MACD ${out ?? o.output}`;
     case 'ST':
       return o.output === 'direction' ? `the Supertrend direction (+1 up, -1 down)` : `the Supertrend line`;
     case 'ATR':
-      return `the ${days(p[0])} average daily range`;
+      return `the ${days(p[0])} average ${per()} range`;
     case 'ATRP':
-      return `the ${days(p[0])} average daily range as a percentage of price`;
+      return `the ${days(p[0])} average ${per()} range as a percentage of price`;
     case 'ROC':
       return `the ${days(p[0])} percentage change`;
     case 'ZSCORE':
@@ -91,8 +106,15 @@ const bpsPct = (bps: number) => `${+(bps / 100).toFixed(4)}%`;
 
 const list = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
 
-/** The whole strategy as two or three sentences. `market` is a ticker or an uploaded file's name. */
-export function strategyWords(s: Strategy, market: string): string {
+/**
+ * The whole strategy as two or three sentences. `market` is a ticker or an uploaded file's name;
+ * `interval` the bar size, which sets the words for periods ("20-day", "20-week").
+ */
+export function strategyWords(s: Strategy, market: string, interval?: string): string {
+  return withUnit(interval, () => strategySentences(s, market));
+}
+
+function strategySentences(s: Strategy, market: string): string {
   const entry = groupWords(s.entry);
   const exit = groupWords(s.exit);
   const act = s.side === 'long' ? `Buy ${market}` : `Sell ${market} short (a bet that it falls)`;
@@ -100,10 +122,10 @@ export function strategyWords(s: Strategy, market: string): string {
     s.risk.stopLossPct != null && `a stop loss ${s.risk.stopLossPct}% from the entry price`,
     s.risk.takeProfitPct != null && `a profit target ${s.risk.takeProfitPct}% away`,
     s.risk.trailingStopPct != null && `a trailing stop ${s.risk.trailingStopPct}% behind the best price`,
-    s.risk.maxBars != null && `a limit of ${s.risk.maxBars} ${s.risk.maxBars === 1 ? 'day' : 'days'} per trade`,
+    s.risk.maxBars != null && `a limit of ${bars(s.risk.maxBars)} per trade`,
   ].filter(Boolean) as string[];
   const parts = [
-    entry ? `${act} at the next day's open when ${entry}.` : 'There are no entry rules yet, so nothing will trade.',
+    entry ? `${act} at the next ${U.one}'s open when ${entry}.` : 'There are no entry rules yet, so nothing will trade.',
     exit ? `Close the position at the next open when ${exit}.` : entry ? 'There is no exit rule, so positions close only through the risk limits or at the end of the data.' : '',
     risk.length ? `Each trade also has ${list(risk)}.` : '',
     `Every trade puts ${s.sizePct}% of the account to work and pays a ${bpsPct(s.costs.commissionBps)} fee plus ${bpsPct(s.costs.slippageBps)} slippage on the way in and again on the way out.`,
@@ -115,7 +137,11 @@ export function strategyWords(s: Strategy, market: string): string {
  * The longest warm-up among the strategy's indicators, in bars: how much history the rules need
  * before they can give a signal at all. Only whole-number settings (periods) count.
  */
-export function longestLookback(s: Strategy): { bars: number; words: string } | null {
+export function longestLookback(s: Strategy, interval?: string): { bars: number; words: string } | null {
+  return withUnit(interval, () => lookback(s));
+}
+
+function lookback(s: Strategy): { bars: number; words: string } | null {
   let best: { bars: number; words: string } | null = null;
   for (const g of [s.entry, s.exit])
     for (const c of g.rules)

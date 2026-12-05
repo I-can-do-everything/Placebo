@@ -13,6 +13,9 @@ const cal = read('calibration');
 const calDev = read('calibration-dev');
 const ofDev = read('overfitting-dev');
 const of = read('overfitting');
+const br = read('breadth');
+const brDev = read('breadth-dev');
+const tf = read('timeframes');
 
 const pct = (x: number, d = 1) => (Number.isFinite(x) ? `${(x * 100).toFixed(d)}%` : 'n/a');
 const f2 = (x: number) => (Number.isFinite(x) ? x.toFixed(2) : 'n/a');
@@ -294,12 +297,86 @@ winners of high-PBO searches did slightly better. The app shows all three with w
 results: the deflated Sharpe ratio as a guard against luck, walk-forward as the more realistic of two
 estimates, PBO as a reminder of how often a grid's winner is an accident, and none of them as a prediction.
 
+## 5. Breadth: the same rules across a basket of markets
+
+An edge that shows up on one ticker and nowhere else is suspicious, so the app can run the same rules on
+every market in a basket. Each market gets its own placebo test, and the basket gets one combined test:
+the average, across markets, of the log growth from the strategy's trades, against the same average for
+each placebo run. Markets in a basket move together and the same rules trade them on about the same days,
+so their results are correlated, and a method that assumes they are independent will fire too often. The
+app's combined test draws the same random numbers for run r of every market (common random numbers), so on
+a shared calendar the placebo trades of every market fall on about the same dates, as the real trades do.
+
+\`breadth.ts\` builds baskets of ${br.basketSize} tickers at random from one half of the universe (crypto left out so
+the trading days line up), cuts them to the days they all traded, and runs ${br.runs} placebo runs per market.
+Two null scenarios have no timing edge but keep the markets' co-movement: one coin-flip signal shared by
+every market on the real prices, and a random template rule on histories shuffled with one permutation of
+days for the whole basket. The power scenarios plant a foresight edge in each market's entries.
+
+The choice between common random numbers and independent placebos per market was made on the development
+half, where the false-alarm rates were ${pct(brDev.pooledNull['combined-common'].rate)} and ${pct(brDev.pooledNull['combined-independent'].rate)}. Held-out results, share of baskets flagged at p < 0.05:
+
+${table(
+  ['Scenario', 'Baskets', 'One market alone', 'Combined, common random numbers (shipped)', 'Combined, independent placebos', 'Count of markets passing, binomial', 'Fisher’s method'],
+  br.table.map((r: Record<string, { rate: number; moe: number }> & { scenario: string; baskets: number }) => [
+    ({ 'coin-shared': 'No edge: shared coin flips, real prices', 'rules-joint': 'No edge: template rules, jointly shuffled prices', 'edge-0.1': 'Planted edge 10%', 'edge-0.2': 'Planted edge 20%' } as Record<string, string>)[r.scenario] ?? r.scenario,
+    r.baskets,
+    ...['single', 'combined-common', 'combined-independent', 'count-binomial', 'fisher'].map((k) => `${pct(r[k].rate)} ± ${pct(r[k].moe)}`),
+  ]),
+)}
+
+Pooled over the two null scenarios (${br.pooledNull['combined-common'].n} baskets): the shipped combined test fired on
+${pct(br.pooledNull['combined-common'].rate)}, independent placebos on ${pct(br.pooledNull['combined-independent'].rate)}, Fisher's method on ${pct(br.pooledNull.fisher.rate)}
+and the count of passing markets on ${pct(br.pooledNull['count-binomial'].rate)}.
+
+**What this shows.** The combined test with common random numbers is calibrated on correlated baskets;
+treating the markets as independent is not, and fails worst exactly where it matters, when every market
+trades on the same days. Counting how many markets pass is conservative with ${br.basketSize} markets (a binomial test needs
+three passes before it fires) and has little power. With the same planted edge, the combined test found it
+in ${pct(br.table.find((r: { scenario: string }) => r.scenario === 'edge-0.2')['combined-common'].rate, 0)} of baskets where one market's own test found it in
+${pct(br.table.find((r: { scenario: string }) => r.scenario === 'edge-0.2').single.rate, 0)}. The app also repeats the combined test without the market that did best against
+its own placebos, so a result carried by one ticker is called out. The preset baskets hold today's
+members, so tests far back in time include only survivors; the app says so next to each basket.
+
+## 6. Bar sizes: weekly, monthly and hourly bars
+
+Weekly and monthly bars are built in the browser from daily bars (weeks start on Monday; each bar is dated by
+its first trading day). Hourly bars come from Yahoo's interval=1h series, which covers about two years and
+is not adjusted for dividends. The engine, indicators and placebo test count bars, so they need no change;
+annualizing uses 52 bars a year for weeks, 12 for months, and the number of bars actually seen per year for
+hours (about 1,764 for US stocks, 8,766 for crypto). \`timeframes.ts\` compares them with Yahoo's own bars for
+${tf.tickers.length} held-out tickers from ${tf.from}:
+
+${table(
+  ['Check', 'Bars compared', 'Close within 0.01%', 'Open, high and low within 0.01%', 'Worst 1% of open, high and low'],
+  [
+    ['Weekly bars against Yahoo interval=1wk', tf.coarse['1wk'].matched, pct(tf.coarse['1wk'].close.within1bp), pct(tf.coarse['1wk'].openHighLow.within1bp), pct(tf.coarse['1wk'].openHighLow.p99, 2)],
+    ['Monthly bars against Yahoo interval=1mo', tf.coarse['1mo'].matched, pct(tf.coarse['1mo'].close.within1bp), pct(tf.coarse['1mo'].openHighLow.within1bp), pct(tf.coarse['1mo'].openHighLow.p99, 2)],
+    ['Hourly bars combined into days, against unadjusted daily bars', tf.hourly.matched, pct(tf.hourly.close.within1bp), pct(Math.min(tf.hourly.open.within1bp, tf.hourly.high.within1bp, tf.hourly.low.within1bp)), pct(Math.max(tf.hourly.open.p99, tf.hourly.high.p99, tf.hourly.low.p99), 2)],
+  ],
+)}
+
+Weekly and monthly closes and volumes match Yahoo's exactly. Every week (${tf.coarse['1wk'].offBy1bp} of them) and month
+(${tf.coarse['1mo'].offBy1bp}) whose open, high or low differs by more than 0.01% holds an ex-dividend day: Yahoo scales a whole
+week or month by its last day's adjustment, while Placebo adjusts each day by its own, which is what a
+holder earned. Hourly bars combined into days match the
+official daily open, high and low for ${pct(Math.min(tf.hourly.open.within10bp, tf.hourly.high.within10bp, tf.hourly.low.within10bp), 0)} or more of days to within 0.1%,
+and the close for ${pct(tf.hourly.close.within10bp, 0)}; the official close comes from the closing auction, a moment after the last
+hourly bar's final trade. The first hourly bar of each US trading day starts at 09:30 New York time on
+${pct((tf.hourly.firstBarOfDay['09:30'] ?? 0) / (Object.values(tf.hourly.firstBarOfDay as Record<string, number>).reduce((a, b) => a + b, 0) - (tf.hourly.firstBarOfDay['00:00'] ?? 0)))} of stock and ETF days (crypto days start at 00:00 UTC). This check found and fixed a bug before release: Yahoo reports the
+time-zone offset of the day of the request, and applying it to every bar put summer hours an hour early;
+the proxy now uses the exchange's time zone for each bar.
+
 ## DATA_SOURCES
 
 | Data | Source | Licence and terms | Where it lives |
 | --- | --- | --- | --- |
 | Daily OHLCV for the 70-ticker universe | Yahoo Finance chart API, \`https://query1.finance.yahoo.com/v8/finance/chart/{TICKER}?interval=1d\`, split- and dividend-adjusted as in \`server/yahoo.ts\` | Yahoo Finance terms of service; personal, non-commercial use. Not redistributed. | \`.cache/eval/bars\` (gitignored), fetched by \`scripts/eval/fetch-universe.ts\` |
 | Bundled snapshot for the app (24 tickers) | Same endpoint, \`npm run data\` | Same | \`public/data\` |
+| Weekly, monthly and hourly bars for the bar-size check | Same endpoint with interval=1wk, 1mo and 1h | Same | \`.cache/eval/timeframes\` (gitignored), fetched by \`scripts/eval/timeframes.ts\` |
+| Symbol directory: US stocks and ETFs | Nasdaq Trader symbol directory (nasdaqlisted.txt and otherlisted.txt), as republished by Datahub: \`https://cdn.jsdelivr.net/gh/datasets/nasdaq-listings@main/data/nasdaq-listed-symbols.csv\` and \`https://cdn.jsdelivr.net/gh/datasets/nyse-other-listings@main/data/other-listed.csv\` | ODC-PDDL 1.0 (public domain dedication) for the Datahub packages | Raw files in \`.cache/symbols\` (gitignored); \`public/data/symbols.json\` (about 525 KB, 140 KB compressed), built by \`npm run symbols\` |
+| Symbol directory: indexes, currency pairs, futures and crypto | Hand-picked lists in \`scripts/fetch-symbols.ts\`, each checked against the Yahoo Finance chart API (crypto names from Yahoo) | Names and tickers are facts; Yahoo Finance terms for the check | \`public/data/symbols.json\` |
+| Preset baskets | \`src/lib/baskets.ts\`: the Select Sector SPDR funds, Dow Jones Industrial Average members as of the November 2024 change, and hand-picked crypto, asset-class, currency and futures lists | Facts | Source code |
 | Simulated returns (bootstrap coverage) | Generated by \`scripts/eval/overfitting.ts\` (normal, GARCH(1,1) with Student-t(5) shocks, AR(1) on GARCH, and an in-and-out version) | Generated, no licence needed | Not stored |
 | Reference implementations | TA-Lib (BSD), pandas (BSD), NumPy (BSD), SciPy (BSD), pinned loosely in \`scripts/eval/requirements.txt\` | BSD | Installed with pip |
 
@@ -312,6 +389,8 @@ python3 -m venv .venv && .venv/bin/pip install -r scripts/eval/requirements.txt
 PYTHON=.venv/bin/python npm run eval        # held-out results, summary and this file
 npx tsx scripts/eval/calibration.ts --dev    # development-half runs (calibration-dev.json)
 npx tsx scripts/eval/overfitting.ts --dev
+npx tsx scripts/eval/breadth.ts --dev        # development-half runs (breadth-dev.json)
+npm run symbols                              # rebuild the symbol directory
 \`\`\`
 
 Without Python and TA-Lib the reference step is skipped with a message and the rest still runs. Every random
