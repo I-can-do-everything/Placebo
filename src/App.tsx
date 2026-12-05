@@ -10,13 +10,14 @@ import { ThemeToggle } from './components/ThemeToggle';
 import { AboutDialog } from './components/AboutDialog';
 import { TickerSearch } from './components/TickerSearch';
 import { Breadth } from './components/Breadth';
+import { LiveMonitor } from './components/LiveMonitor';
 import { BuiltBy } from './components/Credits';
 import { runBacktest, type BacktestResult } from './core/engine';
 import { computeStats, type Stats } from './core/metrics';
 import { strategyIndicators, type Strategy } from './core/strategy';
 import { placeboTest, type PlaceboResult } from './core/placebo';
 import { DIALECT_LABEL, LoadError, MAX_CSV_BYTES, loadBars, loadIndex, parseOhlcvCsv, registerUpload, uploadChoices, type AssetInfo, type SymbolBars } from './lib/data';
-import { INTERVALS, UNIT, barTime, isIntraday, unitOf, yearWindow, type Interval } from './core/timeframe';
+import { INTERVALS, UNIT, barTime, isIntraday, isInterval, unitOf, yearWindow, type Interval } from './core/timeframe';
 import { decodeSessionChecked, displaySymbol, encodeSession, hasSession, isUploadSymbol, type Session } from './lib/share';
 import { longestLookback, strategyWords } from './lib/words';
 import { PLACEBO_RUNS } from './components/PlaceboTest';
@@ -25,7 +26,7 @@ import { REPO_URL } from './lib/author';
 
 const INITIAL = 10_000;
 
-type Tab = 'results' | 'trades' | 'optimize' | 'breadth';
+type Tab = 'results' | 'trades' | 'optimize' | 'breadth' | 'live';
 type RunState = { ok: true; result: BacktestResult; stats: Stats } | { ok: false; error: string };
 type Message = { tone: 'good' | 'warn' | 'bad' | 'info'; title: string; text: string };
 
@@ -86,6 +87,7 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('results');
   const [optimizerOpened, setOptimizerOpened] = useState(false);
   const [breadthOpened, setBreadthOpened] = useState(false);
+  const [liveOpened, setLiveOpened] = useState(false);
   /** The bar size of the uploaded file, which decides the bar sizes it can be shown at. */
   const [uploadBase, setUploadBase] = useState<string | null>(null);
   const [logScale, setLogScale] = useState(false);
@@ -554,12 +556,14 @@ export default function App() {
                     setTab(t);
                     if (t === 'optimize') setOptimizerOpened(true);
                     if (t === 'breadth') setBreadthOpened(true);
+                    if (t === 'live') setLiveOpened(true);
                   }}
                   items={[
                     { key: 'results', label: 'Performance' },
                     { key: 'trades', label: `Trades${run?.ok ? ` (${run.result.trades.length})` : ''}` },
                     { key: 'optimize', label: 'Optimize and validate' },
                     { key: 'breadth', label: 'Across markets' },
+                    { key: 'live', label: 'Live signal' },
                   ]}
                 />
               </div>
@@ -601,6 +605,24 @@ export default function App() {
                       setSymbolInput(sym);
                       loadSymbol(sym);
                       setTab('results');
+                      jumpToTop();
+                    }}
+                  />
+                </TabPanel>
+              )}
+              {/* The monitor keeps checking once opened, so alerts keep working while other tabs are open. */}
+              {(liveOpened || tab === 'live') && (
+                <TabPanel idPrefix="results" tab="live" hidden={tab !== 'live'}>
+                  <LiveMonitor
+                    strategy={dStrategy}
+                    symbol={dBars.uploaded ? symbol : dBars.symbol}
+                    interval={isInterval(dBars.interval ?? '1d') ? ((dBars.interval ?? '1d') as Interval) : interval}
+                    startYear={session.startYear}
+                    endYear={session.endYear}
+                    fallback={dBars}
+                    onOpen={(sym) => {
+                      setSymbolInput(sym);
+                      loadSymbol(sym);
                       jumpToTop();
                     }}
                   />

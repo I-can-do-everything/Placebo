@@ -77,9 +77,16 @@ export async function fetchYahooBars(symbol: string, fromDay = 0, interval: Live
   if (!isValidSymbol(symbol)) throw new Error('Invalid symbol');
   const hourly = interval === '1h';
   const from = hourly ? Math.max(fromDay, Math.floor(Date.now() / 86_400_000) - HOURLY_DAYS) : fromDay;
-  const url =
-    `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}` +
-    `?period1=${from * 86400}&period2=9999999999&interval=${interval}&events=div%2Csplit&includeAdjustedClose=true`;
+  return parseChart(await getChart(symbol, `period1=${from * 86400}&period2=9999999999&interval=${interval}`), symbol, interval);
+}
+
+/**
+ * One call to Yahoo's chart endpoint, with the timeout and errors the handlers expect. `query`
+ * holds the range and bar size, such as "range=1mo&interval=1d".
+ */
+export async function getChart(symbol: string, query: string): Promise<any> {
+  if (!isValidSymbol(symbol)) throw new Error('Invalid symbol');
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?${query}&events=div%2Csplit&includeAdjustedClose=true`;
   let res: Response;
   try {
     res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; placebo/1.0)' }, signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
@@ -91,6 +98,13 @@ export async function fetchYahooBars(symbol: string, fromDay = 0, interval: Live
   if (res.status === 404) throw new NotFoundError('Symbol not found');
   if (!res.ok) throw new Error(`Upstream error ${res.status}`);
   const json = (await res.json()) as any;
+  if (!json?.chart?.result?.[0]?.timestamp) throw new NotFoundError('Symbol not found');
+  return json;
+}
+
+/** Turns a chart answer into bars in the exchange's local time, adjusted as described at the top. */
+export function parseChart(json: any, symbol: string, interval: LiveInterval): Bars {
+  const hourly = interval === '1h';
   const r = json?.chart?.result?.[0];
   if (!r?.timestamp) throw new NotFoundError('Symbol not found');
   const q = r.indicators?.quote?.[0] ?? {};
@@ -138,9 +152,9 @@ const OK_CACHE = 'public, max-age=3600, s-maxage=43200, stale-while-revalidate=8
 /** Hourly bars change through the trading day, so they are kept for less time. */
 const OK_CACHE_HOURLY = 'public, max-age=900, s-maxage=1800, stale-while-revalidate=3600';
 /** Unknown tickers and bad requests are cached too, so repeating them does not reach Yahoo again. */
-const MISS_CACHE = 'public, max-age=600, s-maxage=600';
+export const MISS_CACHE = 'public, max-age=600, s-maxage=600';
 
-const reply = (body: unknown, status: number, cache: string, extra: Record<string, string> = {}) =>
+export const reply = (body: unknown, status: number, cache: string, extra: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
     status,
     // Same-origin API: no Access-Control-Allow-Origin, so other sites cannot read it from a visitor's browser.

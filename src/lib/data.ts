@@ -116,6 +116,20 @@ async function fetchLive(sym: string, interval: '1d' | '1h'): Promise<SymbolBars
 }
 
 /**
+ * Daily or hourly bars straight from the live proxy, skipping the bundled snapshot. The live
+ * monitor uses this when the snapshot is too old for the last month of prices to join onto it.
+ */
+export function loadLiveHistory(symbol: string, interval: '1d' | '1h'): Promise<SymbolBars> {
+  const key = `live|${symbol.toUpperCase()}|${interval}`;
+  const hit = cache.get(key);
+  if (hit) return hit;
+  const p = fetchLive(symbol.toUpperCase(), interval);
+  cache.set(key, p);
+  p.catch(() => cache.delete(key));
+  return p;
+}
+
+/**
  * Bars for a ticker or an upload at a bar size. Daily bars come from the bundled snapshot or the
  * live proxy; weekly and monthly bars are built from them in the browser, so they need no extra
  * request; hourly bars come live from Yahoo, which keeps about two years of them. An upload can be

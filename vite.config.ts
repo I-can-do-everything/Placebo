@@ -3,18 +3,24 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { handleBarsRequest } from './server/yahoo.ts';
+import { handleQuoteRequest } from './server/quote.ts';
 
-/** Serves /api/bars locally during `npm run dev`, mirroring the Vercel/Cloudflare functions. */
+/**
+ * Serves /api/bars and /api/quote locally during `npm run dev`, mirroring the Vercel/Cloudflare
+ * functions. FINNHUB_API_KEY in the shell's environment turns on real-time US quotes here too.
+ */
 function devApi(): Plugin {
+  const route = (handle: (r: Request) => Promise<Response>) => async (req: { originalUrl?: string }, res: any) => {
+    const response = await handle(new Request(`http://localhost${req.originalUrl}`));
+    res.statusCode = response.status;
+    response.headers.forEach((v, k) => res.setHeader(k, v));
+    res.end(await response.text());
+  };
   return {
     name: 'dev-api',
     configureServer(server) {
-      server.middlewares.use('/api/bars', async (req, res) => {
-        const response = await handleBarsRequest(new Request(`http://localhost${req.originalUrl}`));
-        res.statusCode = response.status;
-        response.headers.forEach((v, k) => res.setHeader(k, v));
-        res.end(await response.text());
-      });
+      server.middlewares.use('/api/bars', route(handleBarsRequest));
+      server.middlewares.use('/api/quote', route((r) => handleQuoteRequest(r, { finnhubKey: process.env.FINNHUB_API_KEY || undefined })));
     },
   };
 }

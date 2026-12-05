@@ -79,6 +79,7 @@ returns are distributed.
 | **Data** | 24 bundled tickers (SPY, QQQ, IWM, sector ETFs, mega-caps, BTC and ETH) with daily OHLCV from 2005. **Any Yahoo Finance ticker** loads live through a serverless function, found with a search over a bundled directory of about 11,800 US stocks, ETFs, indexes, currency pairs, futures and cryptocurrencies. |
 | **Bar sizes** | Hourly (about two years, live from Yahoo), daily, weekly and monthly bars. Weekly and monthly bars are built in the browser from daily ones; annualizing follows the bar size. |
 | **Breadth testing** | Run the rules on a preset basket or your own list of up to 60 tickers in a Web Worker. Each market gets its own placebo test, and the basket gets a combined placebo test that allows for markets moving together, repeated without the best market so a one-ticker edge is called out. |
+| **Live signal** | Where the rules stand today: the position the backtest would hold, the order the latest close gives for the next open, the last signal, and for each condition the close that would flip it. Prices refresh once a minute while the market trades and the tab is in view (with backoff on errors and a pause button), signals on a bar still trading are marked provisional, and opt-in browser notifications fire when the signal changes. A basket can be watched alongside. |
 | **Price files** | Upload exports from Yahoo Finance, TradingView, Stooq (including bulk ASCII), MetaTrader 4 and 5, Binance klines, European semicolon files and most brokers, at any bar size from minutes to months. |
 | **Portable** | The whole strategy lives in the URL, so share links reproduce the exact backtest. Export or import strategies as JSON and trades as CSV. |
 | **Readable and accessible** | Light and dark themes (following your system setting, with a manual switch), keyboard support throughout, a text summary and table view for every chart, and color pairs checked against WCAG 2.2 AA. |
@@ -95,7 +96,7 @@ returns are distributed.
 ```bash
 npm install
 npm run dev     # landing page at http://localhost:5173/, the backtester at /app/ (live tickers work in dev too)
-npm test        # indicator, engine, bar sizes, breadth, optimizer, link validation, CSV dialects, search and /api/bars tests
+npm test        # indicator, engine, bar sizes, breadth, live monitor, optimizer, link validation, CSV dialects, search, /api/bars and /api/quote tests
 npm run build   # static site in dist/
 npm run eval    # the validation harness (downloads 70 tickers into .cache/, about 30 minutes); see VALIDATION.md
 ```
@@ -109,12 +110,13 @@ Only URLs whose `q=` decodes to a strategy are forwarded, so tracking parameters
 
 ## Deploy for free
 
-The site is static, plus one optional function (`/api/bars`) for tickers that aren't bundled. The build
+The site is static, plus two optional functions: `/api/bars` for tickers that aren't bundled and `/api/quote` for
+the live signal tab. The build
 writes `dist/index.html` (landing), `dist/app/index.html` (backtester) and `dist/validation/index.html`; both
 hosts serve directory index files directly, so no rewrites are needed.
 
-- **Vercel:** import the repo. Vite is auto-detected, and `api/bars.ts` becomes a Vercel Function. Security and cache headers come from `vercel.json`.
-- **Cloudflare Pages:** connect the repo with build command `npm run build` and output `dist`. `functions/api/bars.ts` becomes a Pages Function, and `public/_headers` sets the same headers as `vercel.json`. You can also run `npm run build && npx wrangler pages deploy`.
+- **Vercel:** import the repo. Vite is auto-detected, and `api/bars.ts` and `api/quote.ts` become Vercel Functions. Security and cache headers come from `vercel.json`.
+- **Cloudflare Pages:** connect the repo with build command `npm run build` and output `dist`. `functions/api/bars.ts` and `functions/api/quote.ts` become Pages Functions, and `public/_headers` sets the same headers as `vercel.json`. You can also run `npm run build && npx wrangler pages deploy`.
 - **Any static host** (GitHub Pages, Netlify, S3): works with the bundled tickers and CSV upload, as long as `/app/` serves `app/index.html`.
 
 Both header files ship a strict Content Security Policy (`script-src 'self'`, no inline scripts or styles), so the
@@ -124,6 +126,27 @@ when you change either.
 `.github/workflows/refresh-data.yml` refreshes the bundled snapshot weekly. Both workflows pin their actions to
 commit SHAs (Dependabot keeps them current), and the refresh job installs dependencies without running their
 install scripts and only receives write access in the step that pushes.
+
+### The `/api/quote` function and real-time quotes
+
+The Live signal tab calls `/api/quote?symbol=SPY` (or `&interval=1h`), which returns the latest price and the last
+month of daily bars (or five days of hourly bars) from Yahoo Finance, so the page can bring an older history up
+to date. It follows the same rules as `/api/bars`: same origin only, one canonical URL per ticker, an 8-second
+upstream timeout and generic errors. Answers are cached for 30 seconds while the market trades, until the open
+before it, and for 10 minutes after the close, so the number of visitors does not change the number of upstream
+calls. Yahoo's quotes can trail the market by up to 15 to 20 minutes depending on the exchange, and the page says so.
+
+Real-time prices for US stocks and ETFs are optional. Sign up for a free key at
+[finnhub.io](https://finnhub.io/register) (the free plan allows 60 calls a minute) and set it as the server-side
+environment variable `FINNHUB_API_KEY`: in Vercel under Project Settings, Environment Variables; in Cloudflare Pages
+as an encrypted variable under Settings, Variables and Secrets; locally with `FINNHUB_API_KEY=... npm run dev`. The
+key stays on the server and is never sent to the browser. Without it, or whenever Finnhub fails, refuses or does
+not know a ticker, the answer comes from Yahoo alone and is labelled as delayed. No fetch target is added to the
+page's Content Security Policy, because the browser only ever talks to its own origin.
+
+Browser notifications use the Notification API and need no server: the page asks for permission only when you
+press Turn on alerts, and checks run only while the tab stays open (every five minutes when it is in the
+background).
 
 ### The `/api/bars` function
 
@@ -176,6 +199,7 @@ src/core/          framework-free TypeScript, fully unit-tested
   placebo.ts       placebo test against random entries with matched exposure
   timeframe.ts     bar sizes: resampling to weeks and months, bar-size detection, annualizing, bar times
   breadth.ts       the same strategy across a basket, with the combined placebo test
+  monitor.ts       the live monitor: state at the latest bar, joining fresh bars on, and the close that flips each rule
   optimize.ts      grid search with in-sample / out-of-sample validation, and walk-forward optimization
 src/components/    React UI (rule builder, ticker search, charts, results, optimizer, breadth)
 src/workers/       Web Worker that runs breadth tests off the main thread
@@ -187,6 +211,7 @@ scripts/eval/      the validation harness: data download, Python reference check
 src/index.css      design tokens for the light and dark themes (colors, type scale, radii)
 public/theme.js    sets the theme before first paint; public/forward.js forwards old share links to /app/
 server/yahoo.ts    shared OHLCV fetcher for both serverless adapters and the dev server
+server/quote.ts    latest price for the live monitor, with the optional Finnhub provider
 api/  functions/   Vercel and Cloudflare adapters
 ```
 
@@ -211,7 +236,8 @@ future results. Data comes from Yahoo Finance and is provided as-is.
 
 ## Data sources
 
-Prices come from the Yahoo Finance chart API (Yahoo's terms, personal use). The ticker search uses the Nasdaq
+Prices come from the Yahoo Finance chart API (Yahoo's terms, personal use), and live US quotes optionally from
+Finnhub's free quote API when the deployment sets a key. The ticker search uses the Nasdaq
 Trader symbol directory of US-listed stocks and ETFs, as republished by Datahub under the ODC public domain
 dedication, plus hand-picked indexes, currency pairs, futures and cryptocurrencies checked against Yahoo. The full
 list, with URLs, licences and where each file lives, is in the DATA_SOURCES section of [VALIDATION.md](VALIDATION.md).

@@ -47,7 +47,7 @@ export function AboutDialog({ open, onClose }: { open: boolean; onClose: () => v
         </p>
         <p>
           Signals are read on each bar's close and filled at the next bar's open, after commission and slippage. Prices come from Yahoo Finance; daily, weekly and monthly bars are adjusted for
-          splits and dividends, hourly bars for splits only. The same rules can also be run across a whole basket of markets, to see whether an edge holds up beyond one ticker. This is an
+          splits and dividends, hourly bars for splits only. The same rules can also be run across a whole basket of markets, to see whether an edge holds up beyond one ticker. The Live signal tab shows where the rules stand today: whether they hold a position, what the latest close asks for, and how far the price would have to move to change it, with delayed prices that refresh while the market trades and optional browser alerts. This is an
           educational tool, not investment advice, and past results do not predict future ones.
         </p>
         <BuiltBy className="border-t border-line pt-3 text-ink" />

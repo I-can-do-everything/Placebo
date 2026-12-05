@@ -70,14 +70,15 @@ export function StepHeading({ n, title, children, id }: { n: number; title: stri
   );
 }
 
-export function Kpi({ label, value, sub, tone, hint }: { label: string; value: string; sub?: ReactNode; tone?: 'good' | 'bad'; hint?: string }) {
+export function Kpi({ label, value, sub, tone, hint, words }: { label: string; value: string; sub?: ReactNode; tone?: 'good' | 'bad'; hint?: string; words?: boolean }) {
   return (
     <div className="min-w-0 bg-surface px-4 py-3">
       <div className="flex items-center gap-1 text-sm text-ink-2">
         {label}
         {hint && <Hint text={hint} label={`What ${label.toLowerCase()} means`} />}
       </div>
-      <div className="mt-0.5 font-mono text-xl font-medium text-ink">{value}</div>
+      {/* Figures are set in the mono face; a value that is a phrase reads better in the text face. */}
+      <div className={`mt-0.5 font-medium text-ink ${words ? 'text-lg leading-7' : 'font-mono text-xl'}`}>{value}</div>
       {sub && (
         <div className={`mt-0.5 flex items-baseline gap-1 text-sm ${tone === 'good' ? 'text-good' : tone === 'bad' ? 'text-bad' : 'text-ink-2'}`}>
           {/* The words in `sub` carry the comparison; the arrow and color only repeat it. */}
