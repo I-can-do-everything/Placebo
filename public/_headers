@@ -1,7 +1,16 @@
+# Cloudflare Pages headers. Keep in sync with "headers" in vercel.json.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+  Strict-Transport-Security: max-age=63072000; includeSubDomains
 /data/*
   Cache-Control: public, max-age=3600, stale-while-revalidate=604800
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
-/*
-  X-Content-Type-Options: nosniff
-  Referrer-Policy: strict-origin-when-cross-origin
+/theme.js
+  Cache-Control: public, max-age=0, must-revalidate
+/forward.js
+  Cache-Control: public, max-age=0, must-revalidate
