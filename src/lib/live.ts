@@ -4,14 +4,14 @@
  *
  *  - While the market trades and the tab is in view: one check a minute for the open ticker, one
  *    every five minutes for a basket.
- *  - While the market is shut: one check every fifteen minutes.
+ *  - While the market is shut: one check every fifteen minutes, and one a few seconds after it opens.
  *  - While the tab is hidden: no checks, unless alerts are on, then one every five minutes.
  *  - After a failure: wait 30 seconds, doubling up to 30 minutes, or as long as the server asks.
  */
 import type { Quote } from '../../server/quote';
 import { lastBarFinal, marketOpen, spliceRecent, type SessionInfo } from '../core/monitor';
 import { resample, type Interval } from '../core/timeframe';
-import { LOAD_TIMEOUT_MS, loadBars, loadIndex, loadLiveHistory, type SymbolBars } from './data';
+import { isJson, LOAD_TIMEOUT_MS, loadBars, loadIndex, loadLiveHistory, noFunctionAnswer, retryAfterSeconds, type SymbolBars } from './data';
 
 export type { Quote };
 
@@ -38,6 +38,19 @@ export const CADENCE = {
   hidden: 5 * 60_000,
 } as const;
 
+/** How long after the open to check, so the server's first answer of the session is already in. */
+const OPEN_MARGIN_MS = 5_000;
+
+/**
+ * Wait before the next check: `whileOpen` while the market trades; while it is shut, the closed
+ * cadence, cut short so the first check lands a few seconds after the next session opens.
+ */
+export function nextCheckMs(open: boolean, session: { start: number } | null, whileOpen: number, now = Date.now()): number {
+  if (open) return whileOpen;
+  const toOpen = session ? session.start * 1000 - now : -1;
+  return toOpen > 0 ? Math.max(5_000, Math.min(CADENCE.closed, toOpen + OPEN_MARGIN_MS)) : CADENCE.closed;
+}
+
 /** Wait after the n-th failure in a row: 30 s, 1 min, 2 min … up to 30 min, or Retry-After if longer. */
 export function backoffMs(failures: number, retryAfter: number | null = null, jitter = Math.random()): number {
   const base = Math.min(30 * 60_000, 30_000 * 2 ** Math.max(0, failures - 1));
@@ -59,12 +72,19 @@ export async function fetchQuote(symbol: string, interval: '1d' | '1h', signal?:
     if (name === 'TimeoutError' || name === 'AbortError') throw new QuoteError(`The price service did not answer within ${LOAD_TIMEOUT_MS / 1000} seconds.`, true);
     throw new QuoteError(navigator.onLine === false ? 'You seem to be offline.' : 'The price service could not be reached.', true);
   }
-  if (!(r.headers.get('content-type') ?? '').includes('json'))
+  const after = retryAfterSeconds(r);
+  if (noFunctionAnswer(r))
     throw new QuoteError('This copy of Placebo has no live price function (it is served as plain files), so there are no live prices here.', false);
+  // A platform error page (rate limit, timeout, gateway error) sits in front of a working function.
+  if (!isJson(r))
+    throw new QuoteError(
+      r.status === 429 ? 'The price service is getting too many requests just now.' : `The price service had a problem answering just now (error ${r.status}).`,
+      true,
+      after,
+    );
   const body = await r.json().catch(() => ({}));
-  const after = Number(r.headers.get('retry-after'));
   if (r.status === 404 || r.status === 400) throw new QuoteError(`Yahoo Finance has no live prices for ${symbol}.`, false);
-  if (!r.ok) throw new QuoteError(`Yahoo Finance did not return a price for ${symbol} just now.`, true, Number.isFinite(after) && after > 0 ? after : null);
+  if (!r.ok) throw new QuoteError(`Yahoo Finance did not return a price for ${symbol} just now.`, true, after);
   if (!body?.recent?.d?.length || !Number.isFinite(body.price)) throw new QuoteError(`The price service sent an answer for ${symbol} that could not be read.`, true);
   return body as Quote;
 }
@@ -167,12 +187,17 @@ export function startPoller(o: PollerOptions): () => void {
   };
   const onVisibility = () => {
     if (hidden()) return;
-    if (waiting || Date.now() - lastRun > (o.refreshOnShowAfter ?? CADENCE.open)) {
+    // A check (or a retry) that fell due while the tab was hidden runs now, whatever failed before.
+    if (waiting) {
       waiting = false;
-      if (fails === 0) {
-        clearTimeout(timer);
-        void run();
-      }
+      clearTimeout(timer);
+      void run();
+      return;
+    }
+    // Otherwise refresh a stale page, unless a retry after a failure is already on its way.
+    if (fails === 0 && Date.now() - lastRun > (o.refreshOnShowAfter ?? CADENCE.open)) {
+      clearTimeout(timer);
+      void run();
     }
   };
   document.addEventListener('visibilitychange', onVisibility);

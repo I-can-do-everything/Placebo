@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { backoffMs, CADENCE, QuoteError, startPoller } from './live';
+import { backoffMs, CADENCE, fetchQuote, nextCheckMs, QuoteError, startPoller } from './live';
+import { LoadError, loadLiveHistory, retryAfterSeconds } from './data';
 import { actionWords, ago, changeWords, fmtPrice } from '../components/LiveMonitor';
 import type { MonitorState } from '../core/monitor';
 
@@ -35,6 +36,21 @@ describe('backoff', () => {
     // Jitter spreads retries by up to 10% either way, so many tabs do not retry in step.
     expect(backoffMs(1, null, 0)).toBe(27_000);
     expect(backoffMs(1, null, 1)).toBe(33_000);
+  });
+});
+
+describe('check cadence', () => {
+  const now = Date.UTC(2026, 11, 4, 14, 20); // 09:20 in New York
+  const start = Date.UTC(2026, 11, 4, 14, 30) / 1000;
+  it('checks a few seconds after the open instead of up to 15 minutes later', () => {
+    expect(nextCheckMs(false, { start }, CADENCE.open, now)).toBe(10 * 60_000 + 5_000);
+    expect(nextCheckMs(false, { start }, CADENCE.open, start * 1000 - 1000)).toBe(6_000);
+  });
+  it('keeps the closed cadence when the open is far away or already past', () => {
+    expect(nextCheckMs(false, { start: start + 86400 * 2 }, CADENCE.open, now)).toBe(CADENCE.closed);
+    expect(nextCheckMs(false, { start: start - 86400 }, CADENCE.open, now)).toBe(CADENCE.closed);
+    expect(nextCheckMs(false, null, CADENCE.open, now)).toBe(CADENCE.closed);
+    expect(nextCheckMs(true, { start }, CADENCE.basket, now)).toBe(CADENCE.basket);
   });
 });
 
@@ -94,6 +110,54 @@ describe('poller', () => {
     stop();
   });
 
+  it('runs a retry that fell due while the tab was hidden as soon as the tab is shown', async () => {
+    vi.useFakeTimers();
+    const doc = fakeDocument();
+    const outcomes: (number | Error)[] = [new QuoteError('down', true)];
+    const tick = vi.fn(async () => {
+      const o = outcomes.shift() ?? CADENCE.open;
+      if (o instanceof Error) throw o;
+      return o;
+    });
+    const schedule: (number | null)[] = [];
+    const stop = startPoller({ tick, onError: () => {}, whileHidden: () => null, onSchedule: (at) => schedule.push(at) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(tick).toHaveBeenCalledTimes(1);
+    doc.hide();
+    await vi.advanceTimersByTimeAsync(45_000); // the retry falls due while hidden and waits
+    expect(tick).toHaveBeenCalledTimes(1);
+    expect(schedule.at(-1)).toBeNull();
+    await vi.advanceTimersByTimeAsync(120_000);
+    doc.show();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(tick).toHaveBeenCalledTimes(2);
+    expect(schedule.at(-1)).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(CADENCE.open);
+    expect(tick).toHaveBeenCalledTimes(3);
+    stop();
+  });
+
+  it('does not cut a backoff short when the tab is shown before the retry is due', async () => {
+    vi.useFakeTimers();
+    const doc = fakeDocument();
+    const outcomes: (number | Error)[] = [new QuoteError('down', true)];
+    const tick = vi.fn(async () => {
+      const o = outcomes.shift() ?? CADENCE.open;
+      if (o instanceof Error) throw o;
+      return o;
+    });
+    const stop = startPoller({ tick, onError: () => {}, whileHidden: () => null, refreshOnShowAfter: 1000 });
+    await vi.advanceTimersByTimeAsync(0);
+    doc.hide();
+    await vi.advanceTimersByTimeAsync(5_000);
+    doc.show();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(tick).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(tick).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
   it('keeps checking slowly in the background while alerts are on', async () => {
     vi.useFakeTimers();
     const doc = fakeDocument();
@@ -108,6 +172,70 @@ describe('poller', () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(tick).toHaveBeenCalledTimes(3);
     stop();
+  });
+});
+
+describe('quote errors', () => {
+  const answer = (status: number, ct: string, body: string, headers: Record<string, string> = {}) =>
+    vi.stubGlobal('fetch', async () => new Response(body, { status, headers: { 'content-type': ct, ...headers } }));
+  const failure = async () => {
+    try {
+      await fetchQuote('SPY', '1d');
+    } catch (e) {
+      return e as QuoteError;
+    }
+    throw new Error('expected a failure');
+  };
+
+  it('retries platform error pages and honours their Retry-After', async () => {
+    for (const [status, ct] of [
+      [429, 'text/html; charset=utf-8'],
+      [502, 'text/html'],
+      [503, 'text/html'],
+      [504, 'text/plain; charset=utf-8'],
+    ] as const) {
+      answer(status, ct, '<html>error</html>', { 'retry-after': '60' });
+      const e = await failure();
+      expect(e.retry, String(status)).toBe(true);
+      expect(e.retryAfter).toBe(60);
+      expect(e.message).not.toMatch(/no live price function/);
+    }
+  });
+
+  it('says there is no live function only for a plain-files fallback or not-found page', async () => {
+    for (const status of [200, 404]) {
+      answer(status, 'text/html', '<!doctype html><title>Placebo</title>');
+      const e = await failure();
+      expect(e.retry).toBe(false);
+      expect(e.message).toMatch(/no live price function/);
+    }
+  });
+
+  it('keeps the JSON answers as they were', async () => {
+    answer(404, 'application/json', '{"error":"unknown"}');
+    expect((await failure()).message).toBe('Yahoo Finance has no live prices for SPY.');
+    answer(503, 'application/json', '{"error":"upstream"}', { 'retry-after': '120' });
+    const e = await failure();
+    expect([e.retry, e.retryAfter]).toEqual([true, 120]);
+  });
+
+  it('lets the history loader retry a platform error page too', async () => {
+    answer(504, 'text/plain', 'FUNCTION_INVOCATION_TIMEOUT');
+    const e = await loadLiveHistory('XYZ', '1d').catch((x) => x as LoadError);
+    expect(e).toBeInstanceOf(LoadError);
+    expect((e as LoadError).retry).toBe(true);
+    answer(200, 'text/html', '<!doctype html>');
+    const f = (await loadLiveHistory('XYZ', '1d').catch((x) => x)) as LoadError;
+    expect(f.retry).toBe(false);
+    expect(f.message).toMatch(/no live data function/);
+  });
+
+  it('reads Retry-After in seconds or as a date', () => {
+    const r = (v: string) => new Response('', { headers: { 'retry-after': v } });
+    expect(retryAfterSeconds(r('90'))).toBe(90);
+    expect(retryAfterSeconds(r('0'))).toBeNull();
+    expect(retryAfterSeconds(r('Thu, 01 Jan 2026 00:02:00 GMT'), Date.UTC(2026, 0, 1, 0, 0, 0))).toBe(120);
+    expect(retryAfterSeconds(r('soon'))).toBeNull();
   });
 });
 

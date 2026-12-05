@@ -18,10 +18,13 @@ import { evalCondition, evalGroup, SeriesCache, type Condition, type Strategy } 
 const minuteOf = (d: number) => Math.round(d * 1440);
 
 /**
- * Replaces the tail of `history` with `recent`, from the first bar the two share. The recent bars
- * are rescaled so their first shared close matches the history's, which keeps a series adjusted for
- * dividends continuous when a dividend went ex between the two downloads. Returns null when the two
- * do not overlap, which happens when the history is older than the recent window.
+ * Replaces the tail of `history` with `recent`, from the first bar the two share. When the two
+ * disagree on that shared close, because a dividend went ex or the shares split after the history
+ * was saved, the older history is rescaled to the recent bars rather than the other way round. The
+ * recent bars and the live quote are on the provider's current basis, so after the join the latest
+ * price, the last close, stops, targets and every distance quoted from them are all on one basis.
+ * Volumes are kept as they are. Returns null when the two do not overlap, which happens when the
+ * history is older than the recent window.
  */
 export function spliceRecent<T extends Bars>(history: T, recent: Bars): T | null {
   if (!recent.d.length) return history;
@@ -40,15 +43,17 @@ export function spliceRecent<T extends Bars>(history: T, recent: Bars): T | null
     }
   }
   if (j0 < 0) return null;
-  const k = recent.c[j0] > 0 ? history.c[i0] / recent.c[j0] : 1;
-  const scale = (x: number) => (Math.abs(k - 1) < 1e-9 ? x : x * k);
-  const out = { ...history, d: history.d.slice(0, i0), o: history.o.slice(0, i0), h: history.h.slice(0, i0), l: history.l.slice(0, i0), c: history.c.slice(0, i0), v: history.v.slice(0, i0) };
+  // Factor that takes the history onto the recent bars' basis.
+  const k = history.c[i0] > 0 && recent.c[j0] > 0 ? recent.c[j0] / history.c[i0] : 1;
+  const same = Math.abs(k - 1) < 1e-9;
+  const head = (a: number[]) => (same ? a.slice(0, i0) : a.slice(0, i0).map((x) => x * k));
+  const out = { ...history, d: history.d.slice(0, i0), o: head(history.o), h: head(history.h), l: head(history.l), c: head(history.c), v: history.v.slice(0, i0) };
   for (let j = j0; j < recent.d.length; j++) {
     out.d.push(recent.d[j]);
-    out.o.push(scale(recent.o[j]));
-    out.h.push(scale(recent.h[j]));
-    out.l.push(scale(recent.l[j]));
-    out.c.push(scale(recent.c[j]));
+    out.o.push(recent.o[j]);
+    out.h.push(recent.h[j]);
+    out.l.push(recent.l[j]);
+    out.c.push(recent.c[j]);
     out.v.push(recent.v[j]);
   }
   return out;

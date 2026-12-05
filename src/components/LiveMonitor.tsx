@@ -6,7 +6,7 @@ import { barTime, unitOf, yearWindow, type Interval } from '../core/timeframe';
 import { BASKETS } from '../lib/baskets';
 import type { SymbolBars } from '../lib/data';
 import { pct, signedPct } from '../lib/format';
-import { CADENCE, fetchQuote, liveSeries, notify, notifyPermission, QuoteError, quoteInterval, requestNotifyPermission, startPoller, type LiveSeries, type NotifyPermission, type Quote } from '../lib/live';
+import { CADENCE, fetchQuote, liveSeries, nextCheckMs, notify, notifyPermission, QuoteError, quoteInterval, requestNotifyPermission, startPoller, type LiveSeries, type NotifyPermission, type Quote } from '../lib/live';
 import { isUploadSymbol } from '../lib/share';
 import { useAnnouncer } from '../lib/useAnnouncer';
 import summary from '../validation/results/summary.json';
@@ -176,6 +176,7 @@ export function LiveMonitor({
       setNextAt(null);
       return;
     }
+    let failed = false;
     return startPoller({
       tick: async (signal) => {
         const q = await fetchQuote(symbol, quoteInterval(interval), signal);
@@ -183,9 +184,12 @@ export function LiveMonitor({
         if (signal.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' });
         setLive({ key, quote: q, series, checkedAt: Date.now() });
         setError(null);
-        return series.open ? CADENCE.open : CADENCE.closed;
+        if (failed) announce(`Live prices for ${symbol} are back.`);
+        failed = false;
+        return nextCheckMs(series.open, q.session, CADENCE.open);
       },
       onError: (e, retryIn) => {
+        failed = true;
         const text = e instanceof QuoteError ? e.message : `Could not check ${symbol}.`;
         setError({ key, text, retryIn });
         announce(`Could not refresh ${symbol}. ${retryIn == null ? 'Live prices are not available here.' : `Trying again in ${waitWords(retryIn)}.`}`);
@@ -235,7 +239,7 @@ export function LiveMonitor({
     return startPoller({
       tick: async (signal) => {
         const queue = [...basket.symbols];
-        let anyOpen = false;
+        let wait: number = CADENCE.closed;
         let ok = 0;
         let firstError: unknown = null;
         const next = async (): Promise<void> => {
@@ -244,7 +248,7 @@ export function LiveMonitor({
           try {
             const q = await fetchQuote(sym, quoteInterval(interval), signal);
             const series = await liveSeries(sym, interval, q);
-            anyOpen ||= series.open;
+            wait = Math.min(wait, nextCheckMs(series.open, q.session, CADENCE.basket));
             ok++;
             setBasketData((d) => ({ ...d, [sym]: { quote: q, series } }));
           } catch (e) {
@@ -258,7 +262,7 @@ export function LiveMonitor({
         if (signal.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' });
         if (ok === 0 && firstError) throw firstError;
         setBasketError(null);
-        return anyOpen ? CADENCE.basket : CADENCE.closed;
+        return wait;
       },
       onError: (e, retryIn) => setBasketError(`${e instanceof QuoteError ? e.message : 'The basket could not be checked.'} ${retryIn == null ? '' : `Trying again in ${waitWords(retryIn)}.`}`),
       whileHidden: () => (alertsRef.current ? CADENCE.hidden : null),
@@ -630,7 +634,8 @@ export function LiveMonitor({
               </p>
               <p>
                 {current?.series.history === 'snapshot' ? 'Bars before the last month come from the snapshot bundled with this site' : 'Bars before the last month come from Yahoo Finance'}, and the last{' '}
-                {interval === '1h' ? 'five days of hourly bars are' : 'month of daily bars is'} refreshed with every check. A bar that is still trading counts as it stands, so a signal on it is provisional until it closes.
+                {interval === '1h' ? 'five days of hourly bars are' : 'month of daily bars is'} refreshed with every check. If a dividend or a split has come since the older bars were saved, they are
+                rescaled to today's prices, so the latest price, stops and targets are all on one footing; that is why past fills here can differ slightly from the backtest. A bar that is still trading counts as it stands, so a signal on it is provisional until it closes.
                 {interval === '1wk' || interval === '1mo' ? ` A ${unit.one} counts as finished once its last weekday has closed; market holidays are not known here.` : ''}
                 {endYear != null ? ` The To year in step 1 limits only the backtest; this view always runs to the latest bar.` : ''}
               </p>

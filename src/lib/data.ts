@@ -51,7 +51,27 @@ export function registerUpload(key: string, b: SymbolBars) {
   for (const k of [...cache.keys()]) if (k.startsWith(`${key}|`)) cache.delete(k);
 }
 
-const isJson = (r: Response) => (r.headers.get('content-type') ?? '').includes('json');
+export const isJson = (r: Response) => (r.headers.get('content-type') ?? '').includes('json');
+
+/**
+ * Whether a non-JSON answer from /api/* means this copy has no serverless functions at all. A host
+ * serving plain files answers with its page fallback (200) or a not-found page (404). Any other
+ * status, such as a rate limit (429) or a function timeout or gateway error (5xx), is the platform's
+ * own error page in front of a function that does exist, so it is worth trying again.
+ */
+export const noFunctionAnswer = (r: Response) => !isJson(r) && (r.ok || r.status === 404 || r.status === 405);
+
+/** Seconds the server asked us to wait, from Retry-After in seconds or as an HTTP date, or null. */
+export function retryAfterSeconds(r: Response, now = Date.now()): number | null {
+  const v = r.headers.get('retry-after')?.trim();
+  if (!v) return null;
+  if (/^\d+$/.test(v)) {
+    const n = Number(v);
+    return n > 0 ? n : null;
+  }
+  const t = Date.parse(v);
+  return Number.isFinite(t) && t > now ? Math.ceil((t - now) / 1000) : null;
+}
 
 async function get(url: string, signal?: AbortSignal): Promise<Response> {
   const timeout = AbortSignal.timeout(LOAD_TIMEOUT_MS);
@@ -100,6 +120,13 @@ async function fetchLive(sym: string, interval: '1d' | '1h'): Promise<SymbolBars
   const hourly = interval === '1h';
   const r = await get(`/api/bars?symbol=${encodeURIComponent(sym)}${hourly ? '&interval=1h' : ''}`);
   const what = hourly ? 'hourly' : 'daily';
+  if (!isJson(r) && !noFunctionAnswer(r))
+    throw new LoadError(
+      r.status === 429
+        ? `The data service is getting too many requests just now. Press Retry in a minute.`
+        : `The data service had a problem answering for ${sym} just now (error ${r.status}). Press Retry, or try again in a minute.`,
+      true,
+    );
   if (!isJson(r))
     throw new LoadError(
       hourly

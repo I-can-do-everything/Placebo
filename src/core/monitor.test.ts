@@ -80,12 +80,42 @@ describe('monitor state agrees with the engine one bar later', () => {
 
 describe('bringing a history up to date', () => {
   const hist: Bars = { d: [10, 11, 12, 13], o: [1, 2, 3, 4], h: [1, 2, 3, 4], l: [1, 2, 3, 4], c: [1, 2, 3, 4], v: [1, 1, 1, 1] };
-  it('replaces the shared tail and rescales to the history', () => {
+  it('replaces the shared tail and rescales the older history to the recent bars', () => {
     const recent: Bars = { d: [12, 13, 14], o: [6, 8, 10], h: [6, 8, 10], l: [6, 8, 10], c: [6, 8, 10], v: [5, 5, 5] };
     const out = spliceRecent(hist, recent)!;
     expect(out.d).toEqual([10, 11, 12, 13, 14]);
-    expect(out.c).toEqual([1, 2, 3, 4, 5]);
+    expect(out.c).toEqual([2, 4, 6, 8, 10]);
     expect(out.v).toEqual([1, 1, 5, 5, 5]);
+    // The input is not changed.
+    expect(hist.c).toEqual([1, 2, 3, 4]);
+  });
+  it('keeps the latest price on the quote basis after a split newer than the history', () => {
+    // A ten-for-one split between the snapshot and the recent window: the recent bars and the live
+    // quote are a tenth of the snapshot's prices. A 10% stop set on the old basis must sit 10% below
+    // the entry on the new one, not at a price that is several times the latest quote.
+    const days = 300;
+    const snap: Bars = { d: [], o: [], h: [], l: [], c: [], v: [] };
+    for (let i = 0; i < days; i++) {
+      const p = 700 + 30 * Math.sin(i / 15) + i * 0.2;
+      snap.d.push(20000 + i), snap.o.push(p), snap.h.push(p * 1.005), snap.l.push(p * 0.995), snap.c.push(p), snap.v.push(1e6);
+    }
+    const recent: Bars = { d: [], o: [], h: [], l: [], c: [], v: [] };
+    for (let i = days - 20; i < days + 5; i++) {
+      const p = (i < days ? snap.c[i] : snap.c[days - 1] * (1 + 0.01 * (i - days + 1))) / 10;
+      recent.d.push(20000 + i), recent.o.push(p), recent.h.push(p * 1.005), recent.l.push(p * 0.995), recent.c.push(p), recent.v.push(1e7);
+    }
+    const out = spliceRecent(snap, recent)!;
+    const quote = recent.c[recent.c.length - 1];
+    expect(out.c[out.c.length - 1]).toBe(quote);
+    expect(out.c[0]).toBeCloseTo(snap.c[0] / 10, 9);
+    const strategy: Strategy = { ...TEMPLATES[0].strategy, risk: { stopLossPct: 10, takeProfitPct: null, trailingStopPct: null, maxBars: null } };
+    const st = monitorState(out, strategy);
+    expect(st.position?.stop, 'the test series should end in a position with a stop').toBeTruthy();
+    const dist = st.position!.stop!.price / quote - 1;
+    expect(dist).toBeLessThan(0);
+    expect(dist).toBeGreaterThan(-0.2);
+    // Every close stays within a sane range of the quote, so no distance can be quoted across bases.
+    for (const c of out.c) expect(c / quote).toBeGreaterThan(0.5), expect(c / quote).toBeLessThan(2);
   });
   it('returns null when the two do not meet', () => {
     expect(spliceRecent(hist, { d: [20, 21], o: [1, 1], h: [1, 1], l: [1, 1], c: [1, 1], v: [1, 1] })).toBeNull();
