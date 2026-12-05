@@ -31,30 +31,34 @@ import { Legend, ViewToggle } from './ui';
 /** Chart colors, read from the design tokens so both themes stay in one place (src/index.css). */
 export function chartColors() {
   return {
-    surface: token('surface'),
+    surface: token('paper'),
     ink: token('ink'),
     ink2: token('ink-2'),
     ink3: token('ink-3'),
-    accent: token('accent'),
-    grid: token('chart-grid'),
-    axis: token('chart-axis'),
-    candle: token('chart-candle'),
-    series: [1, 2, 3, 4, 5, 6].map((i) => token(`chart-${i}`)),
-    divNeg: token('chart-div-neg'),
-    divMid: token('chart-div-mid'),
-    divPos: token('chart-div-pos'),
+    accent: token('brand'),
+    grid: token('grid'),
+    axis: token('axis'),
+    candle: token('ink-2'),
+    strat: token('strat'),
+    hold: token('hold'),
+    /** Indicator lines take the categorical slots after the rule's own petrol-blue, in a fixed order. */
+    series: [2, 3, 4, 5, 6].map((i) => token(`series-${i}`)),
+    /** All six categorical slots, for charts whose series are not the rule (the optimizer's folds, baskets). */
+    categorical: [1, 2, 3, 4, 5, 6].map((i) => token(`series-${i}`)),
+    divNeg: token('series-2'),
+    divPos: token('series-1'),
   };
 }
 export type ChartColors = ReturnType<typeof chartColors>;
 
-const MONO = "'Red Hat Mono', ui-monospace, Menlo, monospace";
+const MONO = "'Source Code Pro Variable', ui-monospace, Menlo, monospace";
 
 function baseOptions(c: ChartColors): DeepPartial<ChartOptions> {
   return {
     layout: {
       background: { type: ColorType.Solid, color: c.surface },
       textColor: c.ink2,
-      fontSize: 11,
+      fontSize: 12,
       fontFamily: MONO,
       panes: { separatorColor: c.axis, separatorHoverColor: c.ink3, enableResize: true },
       attributionLogo: false,
@@ -64,8 +68,8 @@ function baseOptions(c: ChartColors): DeepPartial<ChartOptions> {
     timeScale: { borderColor: c.axis },
     crosshair: {
       mode: CrosshairMode.Normal,
-      vertLine: { color: c.ink3, labelBackgroundColor: c.ink2 },
-      horzLine: { color: c.ink3, labelBackgroundColor: c.ink2 },
+      vertLine: { color: c.ink3, labelBackgroundColor: c.ink },
+      horzLine: { color: c.ink3, labelBackgroundColor: c.ink },
     },
     // Vertical swipes scroll the page on phones instead of being captured by the chart.
     handleScroll: { vertTouchDrag: false },
@@ -266,11 +270,11 @@ export function PriceChart({
 
   return (
     <figure className="m-0">
-      <div className="mb-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
+      <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
         <span className="font-mono text-ink-2" aria-live="off">
           {r.date} <span className="text-ink-3">O</span> {r.o.toFixed(2)} <span className="text-ink-3">H</span> {r.h.toFixed(2)} <span className="text-ink-3">L</span> {r.l.toFixed(2)}{' '}
           <span className="text-ink-3">C</span>{' '}
-          <span className={up ? 'text-good' : 'text-bad'}>
+          <span className="text-ink">
             <span aria-hidden="true">{up ? '▲' : '▼'}</span> {r.c.toFixed(2)}
           </span>
         </span>
@@ -294,11 +298,12 @@ export function PriceChart({
         )}
       </div>
       <div ref={el} style={{ height: mainHeight + panes.length * paneHeight }} className="w-full" role="img" aria-label={`Price chart for ${bars.symbol}`} />
-      <figcaption className="mt-2 text-sm text-ink-2">
+      <figcaption className="mt-3 max-w-[48rem] text-sm text-ink-3">
+        <b className="font-semibold text-ink">Figure 2. </b>
         {unitOf(bars.interval).label} candles for {bars.symbol} from {barTime(bars.d[start], bars.interval)} to {barTime(bars.d[last], bars.interval)}: the close went from {bars.c[start].toFixed(2)} to {bars.c[last].toFixed(2)} ({signedPct(change, 1)}). Hollow
         candles closed higher than they opened and filled candles closed lower.
         {panes.length > 0 && ` Lower panes show ${panes.map((p) => p.label).join(', ')}.`}
-        {result && ` ${result.trades.length} trades are marked on the chart and listed in full, with every return, on the Trades tab.`} Drag to pan and scroll or pinch to zoom.
+        {result && ` ${result.trades.length} trades are marked on the chart and listed in full on the Trades tab.`} Drag to pan and scroll or pinch to zoom.
       </figcaption>
     </figure>
   );
@@ -356,8 +361,8 @@ export function EquityChart({ bars, result, initial, theme }: { bars: SymbolBars
     const fmt = { type: 'custom' as const, formatter: compactUsd, minMove: 0.01 };
     const pctFmt = { type: 'custom' as const, formatter: (v: number) => `${v.toFixed(0)}%`, minMove: 0.01 };
     // No series titles on the axis labels: the legend names the lines, and titled labels cover the data on phones.
-    const strat = chart.addSeries(LineSeries, { color: c.series[0], lineWidth: 2, priceLineVisible: false, priceFormat: fmt });
-    const bh = chart.addSeries(LineSeries, { color: c.series[1], lineWidth: 2, priceLineVisible: false, priceFormat: fmt });
+    const bh = chart.addSeries(LineSeries, { color: c.hold, lineWidth: 1, priceLineVisible: false, priceFormat: fmt });
+    const strat = chart.addSeries(LineSeries, { color: c.strat, lineWidth: 2, priceLineVisible: false, priceFormat: fmt });
     const days = bars.d.slice(result.start, result.end);
     strat.setData(result.equity.map((v, i) => ({ time: t(days[i]), value: v })));
     bh.setData(result.benchmark.map((v, i) => ({ time: t(days[i]), value: v })));
@@ -368,12 +373,12 @@ export function EquityChart({ bars, result, initial, theme }: { bars: SymbolBars
       BaselineSeries,
       {
         baseValue: { type: 'price', price: 0 },
-        bottomLineColor: c.series[0],
-        bottomFillColor1: `${c.series[0]}33`,
-        bottomFillColor2: `${c.series[0]}33`,
-        topLineColor: c.series[0],
-        topFillColor1: `${c.series[0]}00`,
-        topFillColor2: `${c.series[0]}00`,
+        bottomLineColor: c.strat,
+        bottomFillColor1: `${c.strat}33`,
+        bottomFillColor2: `${c.strat}33`,
+        topLineColor: c.strat,
+        topFillColor1: `${c.strat}00`,
+        topFillColor2: `${c.strat}00`,
         lineWidth: 2,
         priceLineVisible: false,
         lastValueVisible: false,
@@ -382,7 +387,7 @@ export function EquityChart({ bars, result, initial, theme }: { bars: SymbolBars
       1,
     );
     dd.setData(drawdownSeries(result.equity).map((v, i) => ({ time: t(days[i]), value: v * 100 })));
-    const ddb = chart.addSeries(LineSeries, { color: c.series[1], lineWidth: 1, priceLineVisible: false, lastValueVisible: false, priceFormat: pctFmt }, 1);
+    const ddb = chart.addSeries(LineSeries, { color: c.hold, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, priceFormat: pctFmt }, 1);
     ddb.setData(drawdownSeries(result.benchmark).map((v, i) => ({ time: t(days[i]), value: v * 100 })));
     dd.priceScale().applyOptions({ mode: 0, scaleMargins: { top: 0.14, bottom: 0.06 } });
     chart.panes()[1]?.setHeight(narrow ? 90 : 110);
@@ -412,8 +417,8 @@ export function EquityChart({ bars, result, initial, theme }: { bars: SymbolBars
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <Legend
               items={[
-                { color: colors.series[0], label: 'Strategy' },
-                { color: colors.series[1], label: 'Buy and hold' },
+                { color: colors.strat, label: 'The rule' },
+                { color: colors.hold, label: 'Buy and hold' },
               ]}
             />
             {view === 'chart' && <span className="text-sm text-ink-3">Top: equity, log scale. Bottom: drawdown from peak.</span>}
@@ -424,49 +429,49 @@ export function EquityChart({ bars, result, initial, theme }: { bars: SymbolBars
         <ViewToggle value={view} onChange={setView} label="Show equity as" />
       </div>
       {view === 'chart' ? (
-        <div ref={el} className="h-[340px] w-full sm:h-[400px]" role="img" aria-label="Equity curve and drawdown, strategy against buy and hold" />
+        <div ref={el} className="h-[340px] w-full sm:h-[400px]" role="img" aria-label="Equity curve and drawdown, the rule against buy and hold" />
       ) : (
-        <div className="scroll-thin max-h-[400px] overflow-auto rounded-md border border-line">
-          <table className="w-full text-sm">
-            <caption className="sr-only">Calendar-year return and deepest drawdown, strategy against buy and hold</caption>
-            <thead className="sticky top-0 bg-surface-2 text-left text-ink-2">
+        <div className="scroll-thin max-h-[400px] overflow-auto">
+          <table className="table-rule dense text-sm">
+            <caption className="sr-only">Calendar-year return and deepest drawdown, the rule against buy and hold</caption>
+            <thead className="sticky top-0 bg-paper">
               <tr>
-                <th scope="col" className="px-3 py-2 font-medium">
+                <th scope="col">
                   Year
                 </th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">
-                  Strategy
+                <th scope="col" className="text-right">
+                  The rule
                 </th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">
+                <th scope="col" className="text-right">
                   Buy and hold
                 </th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">
-                  Strategy drawdown
+                <th scope="col" className="text-right">
+                  Rule drawdown
                 </th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">
+                <th scope="col" className="text-right">
                   Buy and hold drawdown
                 </th>
               </tr>
             </thead>
             <tbody className="font-mono">
               {rows.map((r) => (
-                <tr key={r.year} className="border-t border-line">
-                  <th scope="row" className="px-3 py-1.5 text-left font-normal">
+                <tr key={r.year}>
+                  <th scope="row" className="text-left font-normal text-ink-2">
                     {r.year}
                   </th>
-                  <td className="px-3 py-1.5 text-right">{signedPct(r.strat)}</td>
-                  <td className="px-3 py-1.5 text-right text-ink-2">{signedPct(r.bh)}</td>
-                  <td className="px-3 py-1.5 text-right">{pct(r.dd)}</td>
-                  <td className="px-3 py-1.5 text-right text-ink-2">{pct(r.bhdd)}</td>
+                  <td className="text-right">{signedPct(r.strat)}</td>
+                  <td className="text-right text-ink-2">{signedPct(r.bh)}</td>
+                  <td className="text-right">{pct(r.dd)}</td>
+                  <td className="text-right text-ink-2">{pct(r.bhdd)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-      <figcaption className="mt-2 text-sm text-ink-2">
-        Starting from {money(initial)}, the strategy ended at {money(finalS)} and buying and holding ended at {money(finalB)}. The upper pane uses a log scale so equal percentage moves look equal; the lower
-        pane shows how far each was below its previous high, with a worst drawdown of {pct(worst)} for the strategy and {pct(worstB)} for buy and hold.
+      <figcaption className="mt-3 max-w-[48rem] text-sm text-ink-3">
+        <b className="font-semibold text-ink">Figure 3. </b>Starting from {money(initial)}, the rule ended at {money(finalS)} and buying and holding ended at {money(finalB)}. The upper pane uses a log scale so equal percentage moves look equal; the lower
+        pane shows how far each was below its previous high, with a worst drawdown of {pct(worst)} for the rule and {pct(worstB)} for buy and hold.
       </figcaption>
     </figure>
   );

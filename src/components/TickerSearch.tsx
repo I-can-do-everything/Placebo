@@ -14,6 +14,7 @@ export function TickerSearch({
   onPick,
   describedBy,
   placeholder = 'SPY',
+  inline = false,
 }: {
   id: string;
   value: string;
@@ -22,6 +23,8 @@ export function TickerSearch({
   onPick: (symbol: string) => void;
   describedBy?: string;
   placeholder?: string;
+  /** Show the suggestions in the flow under the box, for use inside a popover that scrolls. */
+  inline?: boolean;
 }) {
   const [dir, setDir] = useState<SymbolDirectory | null>(null);
   const [failed, setFailed] = useState(false);
@@ -70,7 +73,10 @@ export function TickerSearch({
           setOpen(true);
           ensure();
         }}
-        onFocus={ensure}
+        onFocus={(e) => {
+          e.currentTarget.select();
+          ensure();
+        }}
         onBlur={() => setOpen(false)}
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown') {
@@ -104,7 +110,11 @@ export function TickerSearch({
         role="listbox"
         aria-label="Matching tickers"
         hidden={!showList}
-        className="scroll-thin absolute left-0 right-0 top-full z-50 mt-1 max-h-80 overflow-y-auto rounded-md border border-edge bg-surface py-1 shadow-lg"
+        className={
+          inline
+            ? 'scroll-thin mt-1 max-h-72 overflow-y-auto'
+            : 'scroll-thin absolute left-0 right-0 top-full z-50 mt-1 max-h-80 overflow-y-auto rounded border border-rule bg-paper-3 py-1 shadow-pop'
+        }
       >
         {results.map((r, i) => (
           <li
@@ -116,11 +126,11 @@ export function TickerSearch({
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => pick(r)}
             onMouseMove={() => setActive(i)}
-            className={`flex cursor-pointer items-baseline gap-2 px-2.5 py-1.5 text-sm ${i === active ? 'bg-surface-2' : ''}`}
+            className={`flex min-h-10 cursor-pointer items-center gap-3 px-2 text-sm ${i === active ? 'bg-brand-wash' : ''}`}
           >
-            <span className="w-[5.5rem] shrink-0 truncate font-mono font-medium text-ink">{r.s}</span>
+            <span className="w-[5.5rem] shrink-0 truncate font-mono text-ink">{r.s}</span>
             <span className="min-w-0 flex-1 truncate text-ink-2">{r.n}</span>
-            <span className="shrink-0 text-xs text-ink-2">{r.kind === 'FX' ? 'Currency' : r.kind}</span>
+            <span className="shrink-0 text-ink-3">{r.kind === 'FX' ? 'Currency' : r.kind}</span>
           </li>
         ))}
       </ul>

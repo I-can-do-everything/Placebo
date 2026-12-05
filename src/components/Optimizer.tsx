@@ -1,37 +1,20 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Play, Square } from 'lucide-react';
 import { tunableParams, type ParamRef, type Strategy } from '../core/strategy';
 import { optimize, planAxis, walkForward, type AxisPlan, type OptimizeResult, type WalkForwardResult } from '../core/optimize';
 import { OBJECTIVES, type ObjectiveKey, type Stats } from '../core/metrics';
 import type { SymbolBars } from '../lib/data';
 import type { Theme } from '../lib/theme';
 import { dayISO, num, pct } from '../lib/format';
-import { Button, Field, Notice, NumberInput, Panel, inputCls, selectCls } from './ui';
-import { chartColors } from './Charts';
+import { Block, Button, Disclosure, Field, Figure, Notice, NumberInput, Progress, TableCaption, inputCls, selectCls } from './ui';
 import { MEASURED, VALIDATION_URL } from './Reliability';
 
-const hexRgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-const luminance = ([r, g, b]: number[]) => {
-  const f = (v: number) => {
-    const c = v / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
-};
-
-/** Diverging scale: vermilion (worse) to a neutral gray midpoint to cobalt (better). Returns fill and a readable label color. */
-function makeDiverging() {
-  const c = chartColors();
-  const neg = hexRgb(c.divNeg);
-  const mid = hexRgb(c.divMid);
-  const pos = hexRgb(c.divPos);
-  return (v: number, maxAbs: number): { bg: string; fg: string } => {
-    if (!Number.isFinite(v)) return { bg: 'var(--surface-2)', fg: 'var(--ink-3)' };
-    const t = Math.min(1, Math.abs(v) / (maxAbs || 1));
-    const to = v >= 0 ? pos : neg;
-    const rgb = mid.map((m, i) => Math.round(m + (to[i] - m) * t));
-    return { bg: `rgb(${rgb.join(',')})`, fg: luminance(rgb) > 0.179 ? '#000000' : '#ffffff' }; // pure black or white always clears 4.5:1
-  };
+/** Six steps of the petrol ramp, light to dark; steps 4 and 5 take light labels. */
+const HM_STEPS = 6;
+function sequential(v: number, lo: number, hi: number): { bg: string; fg: string; step: number } {
+  if (!Number.isFinite(v)) return { bg: 'transparent', fg: 'var(--ink-3)', step: -1 };
+  const t = hi > lo ? (v - lo) / (hi - lo) : 1;
+  const step = Math.min(HM_STEPS - 1, Math.max(0, Math.floor(t * HM_STEPS)));
+  return { bg: `var(--hm-${step})`, fg: step >= 4 ? 'var(--hm-ink-strong)' : 'var(--hm-ink)', step };
 }
 
 const WF_FOLDS = 5;
@@ -47,8 +30,8 @@ function OverfitPanel({ res, className }: { res: OptimizeResult; className?: str
   const dTone = Number.isFinite(d.dsr) && d.dsr < 0.5 ? 'warn' : 'info';
   const pTone = 'info';
   return (
-    <Panel title="Could the winner be luck?" subtitle={`The more settings a search tries, the better its best one looks by chance alone. These two checks allow for the ${res.runs} settings tried here.`} className={className}>
-      <div className="grid gap-3 lg:grid-cols-2">
+    <Block title="Could the winner be luck?" subtitle={`The more settings a search tries, the better its best one looks by chance alone. These two checks allow for the ${res.runs} settings tried here.`} className={className}>
+      <div className="grid gap-x-12 gap-y-6 lg:grid-cols-2">
         <Notice
           tone={dTone}
           title={
@@ -74,63 +57,62 @@ function OverfitPanel({ res, className }: { res: OptimizeResult; className?: str
             : 'This needs at least two settings and a few months of in-sample data.'}
         </Notice>
       </div>
-      <p className="mt-3 text-sm leading-6 text-ink-2">
+      <p className="mt-6 max-w-[48rem] text-sm text-ink-3">
         On shuffled price histories where no setting can have an edge, the plain probability that the winner's Sharpe ratio is above zero passed {MEASURED.naive} of searches at 95%; the deflated
         version passed {MEASURED.deflated}. On later, unseen stretches of real histories, neither check foretold which winners would keep working, so read them as warnings about luck rather than
         forecasts.{' '}
         <a className="link" href={VALIDATION_URL}>
           See the validation
         </a>
-        .
       </p>
-    </Panel>
+    </Block>
   );
 }
 
 function WalkForwardView({ wf, is, bars, xLabel, yLabel }: { wf: WalkForwardResult; is: Stats; bars: SymbolBars; xLabel: string; yLabel: string }) {
   return (
-    <div className="space-y-3">
-      <p className="text-sm leading-6 text-ink">
+    <div className="space-y-6">
+      <p className="max-w-[48rem] text-ink-2">
         Traded this way, the {wf.folds.length} test stretches together returned {pct(wf.cagr)} a year with a Sharpe ratio of {num(wf.sharpe)} and a deepest fall of {pct(wf.maxDrawdown)}, against an
         in-sample Sharpe ratio of {num(is.sharpe)} for the single best setting. The walk-forward figure is the more realistic of the two, though both are rough guides to what comes next.
       </p>
       <div className="scroll-thin overflow-x-auto" tabIndex={0} role="region" aria-label="Walk-forward folds table, scrollable">
-        <table className="w-full min-w-[560px] text-sm">
-          <caption className="sr-only">Walk-forward folds: fitting window, test window, chosen settings and test results</caption>
-          <thead className="text-left text-ink-2">
-            <tr className="border-b border-ink">
-              <th scope="col" className="py-1.5 pr-3 font-medium">
+        <table className="table-rule min-w-[560px] text-sm">
+          <TableCaption n={4}>Each stretch, the settings chosen on the data before it, and how they did on it.</TableCaption>
+          <thead>
+            <tr>
+              <th scope="col">
                 Fitted on
               </th>
-              <th scope="col" className="py-1.5 pr-3 font-medium">
+              <th scope="col">
                 Traded on
               </th>
-              <th scope="col" className="py-1.5 pr-3 font-medium">
+              <th scope="col">
                 Chosen settings
               </th>
-              <th scope="col" className="py-1.5 pr-3 text-right font-medium">
+              <th scope="col" className="text-right">
                 Sharpe
               </th>
-              <th scope="col" className="py-1.5 text-right font-medium">
+              <th scope="col" className="text-right">
                 Return
               </th>
             </tr>
           </thead>
           <tbody className="font-mono">
             {wf.folds.map((f) => (
-              <tr key={f.trainEnd} className="border-b border-line last:border-0">
-                <td className="py-1.5 pr-3">
+              <tr key={f.trainEnd}>
+                <td className="text-ink">
                   {dayISO(bars.d[f.trainStart]).slice(0, 7)} to {dayISO(bars.d[f.trainEnd - 1]).slice(0, 7)}
                 </td>
-                <td className="py-1.5 pr-3">
+                <td className="text-ink">
                   {dayISO(bars.d[f.trainEnd]).slice(0, 7)} to {dayISO(bars.d[f.testEnd - 1]).slice(0, 7)}
                 </td>
-                <td className="py-1.5 pr-3 font-sans text-ink-2">
+                <td className="font-sans text-ink-2">
                   {xLabel} {f.x}
                   {f.y != null ? `, ${yLabel} ${f.y}` : ''}
                 </td>
-                <td className="py-1.5 pr-3 text-right">{num(f.test.sharpe)}</td>
-                <td className="py-1.5 text-right">{pct(f.test.totalReturn)}</td>
+                <td className="text-right text-ink">{num(f.test.sharpe)}</td>
+                <td className="text-right text-ink">{pct(f.test.totalReturn)}</td>
               </tr>
             ))}
           </tbody>
@@ -169,7 +151,7 @@ export function Optimizer({ bars, strategy, start, end, onApply, theme }: { bars
   const [error, setError] = useState<string | null>(null);
   const [announce, setAnnounce] = useState('');
   const cancel = useRef({ cancelled: false });
-  const ids = { objective: useId(), split: useId(), min: useId(), blocked: useId() };
+  const ids = { objective: useId(), split: useId(), min: useId(), blocked: useId(), best: useId() };
 
   // re-seed axes when the strategy structure changes
   const sig = refs.map((r) => r.id).join('|');
@@ -188,15 +170,15 @@ export function Optimizer({ bars, strategy, start, end, onApply, theme }: { bars
     setWf(null);
   }, [bars, start, end]);
 
-  const diverging = useMemo(() => makeDiverging(), [theme]); // eslint-disable-line react-hooks/exhaustive-deps
+  void theme; // cells read CSS variables, so a theme change needs no recompute
 
   if (!refs.length)
     return (
-      <Panel title="Optimize and validate">
-        <p className="text-sm text-ink-2">
-          There is nothing to tune yet. Add an indicator, a numeric threshold or a risk rule to the strategy and its settings will show up here as parameters you can sweep.
+      <Block title="Optimize and validate" className="pt-10" headingLevel={2} rule={false}>
+        <p className="max-w-[46rem] text-ink-2">
+          There is nothing to tune yet. Add an indicator, a numeric threshold or a stop to the rule and its settings will show up here as parameters you can sweep.
         </p>
-      </Panel>
+      </Block>
     );
   if (!x) return null;
 
@@ -272,7 +254,8 @@ export function Optimizer({ bars, strategy, start, end, onApply, theme }: { bars
   };
   const busy = running || wfRunning;
 
-  const maxAbs = res ? Math.max(...res.cells.filter((c) => Number.isFinite(c.score)).map((c) => Math.abs(c.score)), 1e-9) : 1;
+  const finite = res ? res.cells.filter((c) => Number.isFinite(c.score)).map((c) => c.score) : [];
+  const range = { lo: finite.length ? Math.min(...finite) : 0, hi: finite.length ? Math.max(...finite) : 1 };
   const verdict = ((): { tone: 'good' | 'warn' | 'bad'; title: string; text: string } | null => {
     if (!res?.outOfSample) return null;
     const is = res.inSample;
@@ -302,18 +285,20 @@ export function Optimizer({ bars, strategy, start, end, onApply, theme }: { bars
   })();
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-16 pt-10">
       <p className="sr-only" role="status" aria-live="polite">
         {announce}
       </p>
-      <Panel
+      <Block
+        headingLevel={2}
+        rule={false}
         title="Parameter sweep"
-        subtitle="Every combination is backtested on the in-sample window only. The winner is then run once on the out-of-sample window that the search never touched, which is the number to believe."
+        subtitle="Every combination is backtested on the earlier, in-sample years only. The winner is then run once on the later years the search never touched, which is the number to believe."
       >
-        <div className="grid gap-4 lg:grid-cols-3">
+        <div className="grid gap-x-10 gap-y-8 lg:grid-cols-3">
           <AxisEditor label="First parameter" value={x} plan={xPlan} onChange={(a) => a && setX(a)} refs={refs} strategy={strategy} suggest={suggest} />
-          <AxisEditor label="Second parameter (optional)" value={y} plan={yPlan} onChange={setY} allowNone refs={refs} strategy={strategy} suggest={suggest} />
-          <div className="space-y-3">
+          <AxisEditor label="Second parameter" value={y} plan={yPlan} onChange={setY} allowNone refs={refs} strategy={strategy} suggest={suggest} />
+          <div>
             <Field label="Optimize for" htmlFor={ids.objective}>
               <select id={ids.objective} className={selectCls} value={objective} onChange={(e) => setObjective(e.target.value as ObjectiveKey)}>
                 {OBJECTIVES.map((o) => (
@@ -323,27 +308,29 @@ export function Optimizer({ bars, strategy, start, end, onApply, theme }: { bars
                 ))}
               </select>
             </Field>
-            <Field label={`In-sample ${isFrac}%, out-of-sample ${100 - isFrac}%`} htmlFor={ids.split} hint="The earlier part of the history is used to choose the settings; the later part tests them.">
-              <input id={ids.split} type="range" min={50} max={90} step={5} value={isFrac} onChange={(e) => setIsFrac(+e.target.value)} className="h-6 w-full" />
-            </Field>
-            <p className="font-mono text-xs text-ink-2">
-              In-sample {dayISO(bars.d[start])} to {dayISO(bars.d[split - 1])}
-              <br />
-              Out-of-sample {dayISO(bars.d[split])} to {dayISO(bars.d[end - 1])}
-            </p>
-            <Field label="Minimum trades" htmlFor={ids.min} hint="Combinations with fewer in-sample trades than this are disqualified and shown as a dot.">
-              <NumberInput block id={ids.min} className={`${inputCls} font-mono`} value={minTrades} min={0} max={10_000} integer describe="a number of trades" onChange={setMinTrades} />
-            </Field>
+            <div className="mt-4 border-t border-rule">
+              <Disclosure label="Split and minimum trades" value={`${isFrac} / ${100 - isFrac}`}>
+                <Field label={`In-sample ${isFrac}%, out-of-sample ${100 - isFrac}%`} htmlFor={ids.split} hint="The earlier part of the history is used to choose the settings; the later part tests them.">
+                  <input id={ids.split} type="range" min={50} max={90} step={5} value={isFrac} onChange={(e) => setIsFrac(+e.target.value)} className="h-6 w-full accent-[var(--brand)]" />
+                </Field>
+                <p className="mt-2 font-mono text-sm text-ink-3">
+                  in-sample {dayISO(bars.d[start])} to {dayISO(bars.d[split - 1])}
+                  <br />
+                  unseen {dayISO(bars.d[split])} to {dayISO(bars.d[end - 1])}
+                </p>
+                <Field className="mt-4" label="Minimum trades" htmlFor={ids.min} hint="Combinations with fewer in-sample trades than this are disqualified and shown as a dot.">
+                  <NumberInput block id={ids.min} className={`${inputCls} font-mono`} value={minTrades} min={0} max={10_000} integer describe="a number of trades" onChange={setMinTrades} />
+                </Field>
+              </Disclosure>
+            </div>
           </div>
         </div>
-        <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4">
+        <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
           {busy ? (
-            <Button onClick={() => (cancel.current.cancelled = true)}>
-              <Square size={14} aria-hidden="true" /> Stop
-            </Button>
+            <Button onClick={() => (cancel.current.cancelled = true)}>Stop</Button>
           ) : (
             <Button variant="primary" onClick={run} disabled={!!blocked} aria-describedby={blocked ? ids.blocked : undefined}>
-              <Play size={14} aria-hidden="true" /> {blocked ? 'Run the sweep' : `Run ${total} backtests`}
+              {blocked ? 'Run the sweep' : `Run ${total} backtests`}
             </Button>
           )}
           {!busy && blocked && (
@@ -351,34 +338,27 @@ export function Optimizer({ bars, strategy, start, end, onApply, theme }: { bars
               {blocked}
             </span>
           )}
-          {busy && (
-            <div className="flex min-w-48 flex-1 items-center gap-2 text-sm text-ink-2">
-              <div className="h-1.5 flex-1 rounded-full bg-surface-2" role="progressbar" aria-label={wfRunning ? 'Walk-forward progress' : 'Optimization progress'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>
-                <div className="h-1.5 rounded-full bg-accent transition-[width] duration-150" style={{ width: `${progress * 100}%` }} />
-              </div>
-              <span className="font-mono">{Math.round(progress * 100)}%</span>
-            </div>
-          )}
-          {!busy && !res && !blocked && <span className="text-sm text-ink-2">Results appear below. Larger grids take a few seconds and you can keep editing meanwhile.</span>}
+          {busy && <Progress value={progress} label={wfRunning ? 'Walk-forward progress' : 'Optimization progress'} />}
+          {!busy && !res && !blocked && <span className="text-sm text-ink-3">Larger grids take a few seconds, and you can keep editing meanwhile.</span>}
         </div>
         {error && (
-          <Notice tone="bad" title="The sweep failed" role="alert" className="mt-3">
+          <Notice tone="bad" title="The sweep failed" role="alert" className="mt-6">
             {error}
           </Notice>
         )}
-      </Panel>
+      </Block>
 
       {res && (
-        <div className={`grid gap-4 xl:grid-cols-5 ${running ? 'opacity-60' : ''}`}>
-          <Panel
-            title={`In-sample ${objectiveLabel} for each setting`}
-            subtitle="Cobalt is better, vermilion is worse and gray is near zero. Select a cell to load those settings into the strategy. A broad area of good results is more trustworthy than a single bright cell."
-            className="xl:col-span-3"
+        <div className={`grid gap-x-16 gap-y-16 xl:grid-cols-[minmax(0,1fr)_320px] ${running ? 'opacity-60' : ''}`}>
+          <Figure
+            n={4}
+            headingLevel={2}
+            title={`In-sample ${/^(Sharpe|Sortino|Calmar|CAGR)/.test(objectiveLabel) ? objectiveLabel : objectiveLabel.toLowerCase()} for each setting`}
+            caption="Darker is better. Select a cell to load those settings into the rule. A broad area of good results is more trustworthy than a single dark cell."
           >
             <Heatmap
               res={res}
-              maxAbs={maxAbs}
-              color={diverging}
+              range={range}
               xLabel={label(x.id)}
               yLabel={y ? label(y.id) : ''}
               onPick={(cell) => {
@@ -387,64 +367,68 @@ export function Optimizer({ bars, strategy, start, end, onApply, theme }: { bars
                 onApply(s);
               }}
             />
-          </Panel>
-          <Panel title="Best settings, in-sample against out-of-sample" className="xl:col-span-2">
-            {verdict && (
-              <Notice tone={verdict.tone} title={verdict.title} className="mb-3">
-                {verdict.text}
-              </Notice>
-            )}
-            <p className="mb-2 font-mono text-sm text-ink-2">
-              {label(x.id)} = <span className="text-ink">{res.best.x}</span>
+          </Figure>
+          <section aria-labelledby={ids.best} className="min-w-0">
+            <h2 id={ids.best} className="border-t border-ink pb-5 pt-3 text-base font-semibold text-ink">
+              The best setting
+            </h2>
+            <p className="font-mono text-ink">
+              {label(x.id)} {res.best.x}
               {y && res.best.y != null && (
                 <>
                   <br />
-                  {label(y.id)} = <span className="text-ink">{res.best.y}</span>
+                  {label(y.id)} {res.best.y}
                 </>
               )}
             </p>
+            {verdict && (
+              <Notice tone={verdict.tone} title={verdict.title} className="mt-5">
+                {verdict.text}
+              </Notice>
+            )}
             <CompareTable is={res.inSample} oos={res.outOfSample} />
-            <dl className="mt-3 space-y-1 text-sm">
-              <div className="flex justify-between gap-3">
-                <dt className="text-ink-2">Stability (neighbors' average score over the best score)</dt>
-                <dd className="font-mono">{pct(res.stability, 0)}</dd>
+            <dl className="mt-4 text-sm">
+              <div className="flex justify-between gap-4 border-b border-rule py-2">
+                <dt className="text-ink-2">Neighbours’ score as a share of the best</dt>
+                <dd className="font-mono text-ink">{pct(res.stability, 0)}</dd>
               </div>
-              <div className="flex justify-between gap-3">
-                <dt className="text-ink-2">Profitable combinations in-sample</dt>
-                <dd className="font-mono">{pct(res.profitableShare, 0)}</dd>
+              <div className="flex justify-between gap-4 border-b border-rule py-2">
+                <dt className="text-ink-2">Settings that made money in-sample</dt>
+                <dd className="font-mono text-ink">{pct(res.profitableShare, 0)}</dd>
               </div>
             </dl>
-            <Button variant="primary" className="mt-4 w-full" onClick={() => onApply(res.bestStrategy)}>
-              Use the best settings
+            <Button className="mt-5" onClick={() => onApply(res.bestStrategy)}>
+              Use the best setting
             </Button>
-          </Panel>
-          <OverfitPanel res={res} className="xl:col-span-5" />
+          </section>
+          <OverfitPanel res={res} className="xl:col-span-2" />
         </div>
       )}
 
       {res && (
-        <Panel
+        <Block
+          headingLevel={2}
           title="Walk-forward check"
-          subtitle={`The range is cut into ${WF_FOLDS + 1} equal stretches. For each of the last ${WF_FOLDS}, the same grid is fitted on everything before it and the winner is traded on that stretch only, the way you would re-tune a strategy over time.`}
+          subtitle={`The range is cut into ${WF_FOLDS + 1} equal stretches. For each of the last ${WF_FOLDS}, the same grid is fitted on everything before it and the winner is traded on that stretch only, the way you would re-tune a rule over time.`}
         >
           {wf && wf.key === wfKey ? (
             wf.result ? (
               <WalkForwardView wf={wf.result} is={res.inSample} bars={bars} xLabel={label(x.id)} yLabel={y ? label(y.id) : ''} />
             ) : (
-              <p className="text-sm text-ink-2">The selected range is too short to cut into {WF_FOLDS + 1} stretches of useful length. Choose a longer range in step 1.</p>
+              <p className="text-ink-2">The selected range is too short to cut into {WF_FOLDS + 1} stretches of useful length. Choose a wider range of years.</p>
             )
           ) : (
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-col items-start gap-3">
               <Button onClick={runWalkForward} disabled={busy || !!blocked}>
-                <Play size={14} aria-hidden="true" /> Run {total * WF_FOLDS} backtests
+                Run {total * WF_FOLDS} backtests
               </Button>
-              <span className="text-sm text-ink-2">
+              <p className="max-w-[46rem] text-sm text-ink-3">
                 Every test day comes after the data its settings were chosen on. On the validation tickers this removed most of the in-sample winner's optimism on average, though for any single search
                 it was no more precise.
-              </span>
+              </p>
             </div>
           )}
-        </Panel>
+        </Block>
       )}
     </div>
   );
@@ -473,7 +457,7 @@ function AxisEditor({
   const noteId = useId();
   const v = plan?.values ?? [];
   return (
-    <div className="space-y-2">
+    <div className="space-y-4">
       <Field label={label} htmlFor={id}>
         <select id={id} className={selectCls} value={value?.id ?? ''} onChange={(e) => onChange(e.target.value ? suggest(e.target.value) : null)}>
           {allowNone && <option value="">None, sweep one parameter</option>}
@@ -486,10 +470,10 @@ function AxisEditor({
       </Field>
       {value && (
         <>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 gap-3">
             {(['from', 'to', 'step'] as const).map((k) => (
               <label key={k} className="block">
-                <span className="mb-1 block text-sm text-ink-2 capitalize">{k}</span>
+                <span className="mb-1 block text-sm capitalize text-ink-3">{k}</span>
                 <NumberInput
                   block
                   className={`${inputCls} font-mono`}
@@ -502,7 +486,7 @@ function AxisEditor({
               </label>
             ))}
           </div>
-          <p id={noteId} className={`text-sm ${plan?.problem ? 'text-bad' : 'text-ink-2'}`}>
+          <p id={noteId} className={`text-sm ${plan?.problem ? 'text-bad' : 'text-ink-3'}`}>
             {plan?.problem
               ? plan.problem
               : v.length === 1
@@ -517,36 +501,36 @@ function AxisEditor({
 
 function CompareTable({ is, oos }: { is: Stats; oos: Stats | null }) {
   const rows: [string, (s: Stats) => string][] = [
-    ['CAGR', (s) => pct(s.cagr)],
-    ['Sharpe', (s) => num(s.sharpe)],
-    ['Max drawdown', (s) => pct(s.maxDrawdown)],
+    ['Annual return', (s) => pct(s.cagr)],
+    ['Sharpe ratio', (s) => num(s.sharpe)],
+    ['Deepest fall', (s) => pct(s.maxDrawdown)],
     ['Trades', (s) => String(s.trades)],
     ['Win rate', (s) => pct(s.winRate, 0)],
     ['Profit factor', (s) => num(s.profitFactor)],
-    ['Buy and hold CAGR', (s) => pct(s.buyHoldCagr)],
+    ['Buy and hold, annual', (s) => pct(s.buyHoldCagr)],
   ];
   return (
-    <table className="w-full text-sm">
-      <caption className="sr-only">Best settings: in-sample and out-of-sample statistics</caption>
+    <table className="table-rule dense mt-6 text-sm">
+      <TableCaption n={3}>The best setting on the years it was chosen on, and on the unseen years after them.</TableCaption>
       <thead>
-        <tr className="border-b border-ink text-ink-2">
-          <td className="py-1.5" />
-          <th scope="col" className="py-1.5 text-right font-medium">
+        <tr>
+          <td />
+          <th scope="col" className="text-right">
             In-sample
           </th>
-          <th scope="col" className="py-1.5 text-right font-medium">
-            Out-of-sample
+          <th scope="col" className="text-right">
+            Unseen
           </th>
         </tr>
       </thead>
       <tbody>
         {rows.map(([k, f]) => (
-          <tr key={k} className="border-b border-line last:border-0">
-            <th scope="row" className="py-1.5 text-left font-normal text-ink-2">
+          <tr key={k}>
+            <th scope="row" className="text-left font-normal text-ink-2">
               {k}
             </th>
-            <td className="py-1.5 text-right font-mono text-ink-2">{f(is)}</td>
-            <td className="py-1.5 text-right font-mono font-medium">{oos ? f(oos) : '—'}</td>
+            <td className="text-right font-mono text-ink-2">{f(is)}</td>
+            <td className="text-right font-mono text-ink">{oos ? f(oos) : '—'}</td>
           </tr>
         ))}
       </tbody>
@@ -558,15 +542,13 @@ type Cell = OptimizeResult['cells'][number];
 
 function Heatmap({
   res,
-  maxAbs,
-  color,
+  range,
   xLabel,
   yLabel,
   onPick,
 }: {
   res: OptimizeResult;
-  maxAbs: number;
-  color: (v: number, maxAbs: number) => { bg: string; fg: string };
+  range: { lo: number; hi: number };
   xLabel: string;
   yLabel: string;
   onPick: (c: Cell) => void;
@@ -593,13 +575,13 @@ function Heatmap({
 
   return (
     <div>
-      <p className="mb-2 min-h-10 font-mono text-sm text-ink-2" aria-hidden="true">
+      <p className="mb-4 min-h-10 font-mono text-sm text-ink-3" aria-hidden="true">
         {hover ? describe(hover) + (hover === res.best ? ' (best)' : '') : 'Point at, tap or focus a cell for its numbers.'}
       </p>
       <div className="flex">
         {res.yValues && (
           <div className="flex w-6 shrink-0 items-center justify-center">
-            <span className="-rotate-90 whitespace-nowrap text-sm text-ink-2">{yLabel}</span>
+            <span className="-rotate-90 whitespace-nowrap text-sm text-ink-3">{yLabel}</span>
           </div>
         )}
         <div ref={wrap} className="scroll-thin min-w-0 flex-1 overflow-x-auto pb-1">
@@ -612,14 +594,14 @@ function Heatmap({
               {[...rows].reverse().map((yv) => (
                 <tr key={String(yv)}>
                   {res.yValues && (
-                    <th scope="row" className="w-10 pr-1 text-right font-mono text-xs font-normal text-ink-2">
+                    <th scope="row" className="w-10 pr-2 text-right font-mono text-tick font-normal text-ink-3">
                       {yv}
                     </th>
                   )}
                   {res.xValues.map((xv) => {
                     const cell = byKey.get(`${xv}|${yv}`)!;
                     const isBest = cell === res.best;
-                    const { bg, fg } = color(cell.score, maxAbs);
+                    const { bg, fg } = sequential(cell.score, range.lo, range.hi);
                     return (
                       <td key={xv} className="p-0">
                         <button
@@ -630,7 +612,7 @@ function Heatmap({
                           onBlur={() => setHover(null)}
                           onClick={() => onPick(cell)}
                           aria-label={`${describe(cell)}${isBest ? ', best' : ''}. Load these settings.`}
-                          className={`block h-9 w-full min-w-6 rounded-[3px] px-0.5 text-center font-mono text-xs transition-shadow duration-150 hover:ring-2 hover:ring-ink ${isBest ? 'ring-2 ring-ink ring-offset-1 ring-offset-surface' : ''}`}
+                          className={`block h-9 w-full min-w-6 rounded px-0.5 text-center font-mono text-tick transition-shadow duration-150 hover:ring-2 hover:ring-ink ${isBest ? 'ring-2 ring-ink ring-offset-2 ring-offset-paper' : ''} ${Number.isFinite(cell.score) ? '' : 'border border-rule'}`}
                           style={{ background: bg, color: fg }}
                         >
                           {!Number.isFinite(cell.score) ? '·' : showText ? num(cell.score, Math.abs(cell.score) >= 10 ? 0 : 2) : ''}
@@ -643,22 +625,26 @@ function Heatmap({
               <tr>
                 {res.yValues && <td className="w-10" />}
                 {res.xValues.map((xv) => (
-                  <th key={xv} scope="col" className="pt-1 font-mono text-xs font-normal text-ink-2">
+                  <th key={xv} scope="col" className="pt-2 font-mono text-tick font-normal text-ink-3">
                     {xv}
                   </th>
                 ))}
               </tr>
             </tbody>
           </table>
-          <p className="mt-1 text-center text-sm text-ink-2">{xLabel}</p>
+          <p className="mt-1 text-center text-sm text-ink-3">{xLabel}</p>
         </div>
       </div>
-      <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-ink-2">
-        <span>Worse</span>
-        <div aria-hidden="true" className="h-2 w-40 rounded-full" style={{ background: `linear-gradient(90deg, ${color(-1, 1).bg}, ${color(0, 1).bg}, ${color(1, 1).bg})` }} />
-        <span>Better</span>
-        <span className="ml-3">A dot marks a combination disqualified for too few trades. The outlined cell is the best.</span>
+      <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-ink-3">
+        <span className="font-mono">{num(range.lo)}</span>
+        <span aria-hidden="true" className="flex gap-0.5">
+          {Array.from({ length: HM_STEPS }, (_, i) => (
+            <span key={i} className="h-3 w-6 rounded-sm" style={{ background: `var(--hm-${i})` }} />
+          ))}
+        </span>
+        <span className="font-mono">{num(range.hi)}</span>
       </div>
+      <p className="mt-2 text-sm text-ink-3">A dot marks a setting with too few trades. The outlined cell is the best.</p>
     </div>
   );
 }

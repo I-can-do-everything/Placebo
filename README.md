@@ -19,17 +19,19 @@ the optimizer never saw. There is nothing to install, no account and no data sub
 
 ## Using it
 
-Open the site and choose **Open the app**, or go straight to `/app/`. The backtester is laid out as three numbered
-steps. In step 1 you search for a market by ticker or name (24 are bundled, any other Yahoo Finance symbol is
-fetched live, or you can upload a price file), choose hourly, daily, weekly or monthly bars and, if you like, a range
-of years. In step 2 you start from a template or write your own entry and exit
-conditions, then add stops, a profit target, a time limit and your trading costs. Step 3 updates as you type: it
-opens with a summary paragraph and the two findings that matter most (the t-test and the placebo test), followed by
-the key figures, the equity curve and every statistic. The Trades tab lists each trade and exports them as CSV, and
-the Optimize and validate tab sweeps one or two settings on the earlier part of the history and tests the winner
-on the later part. The Across markets tab runs the same rules on a basket of markets, such as the 11 sector ETFs,
-the Dow 30 or ten large cryptocurrencies, with a placebo test for each and a combined test for the basket. **Copy link** puts the whole strategy in a URL you can share, and the theme switch in the header
-follows your system setting until you pick Light or Dark.
+Open the site and choose **Open Placebo**, or go straight to `/app/`. It opens on the worked example from the home
+page, the RSI(2) mean-reversion rule on SPY, so there is a verdict on screen straight away. The column on the left
+states the rule as three sentences (Trade, Buy, Sell), and every underlined word is a control: the market (24 are
+bundled, any other Yahoo Finance symbol is fetched live, or you can upload a price file), hourly, daily, weekly or
+monthly bars, the years, each indicator, threshold and time limit. Stops, a profit target, position size and trading
+costs wait in one folded row below. The main area updates as you edit. The Verdict tab answers first, in one sentence,
+with Figure 1: your rule's growth of $1 drawn through the grey cloud of its 500 placebo runs, and the evidence beside
+it. Price and trades, Statistics and Trades show the detail and export the trades as CSV. Optimize and validate sweeps
+one or two settings on the earlier part of the history, tests the winner on the later part and reports the deflated
+Sharpe ratio, the probability of overfitting and a walk-forward check. Across markets runs the same rule on a basket
+such as the 11 sector ETFs, the Dow 30 or ten large cryptocurrencies, with a placebo test for each and a combined test,
+and Live signal replays the rule to the latest bar on delayed quotes. **Copy link** puts the whole strategy in a URL
+you can share, and the theme switch in the header follows your system setting until you pick Light or Dark.
 
 ## Why the name
 

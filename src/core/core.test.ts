@@ -238,6 +238,22 @@ describe('placebo test', () => {
     expect(placeboTest(bars, mediocre, strategy, { runs: 300 })!.pValue).toBeGreaterThan(0.2);
   });
 
+  it('records each run’s path without changing the result', () => {
+    const plain = placeboTest(bars, result, strategy, { runs: 120, seed: 9 })!;
+    const rec = placeboTest(bars, result, strategy, { runs: 120, seed: 9, record: { every: 7, trades: 2 } })!;
+    expect(rec.samples).toEqual(plain.samples);
+    expect(rec.paths).toHaveLength(120);
+    expect(rec.pathIndex![0]).toBe(0);
+    expect(rec.pathIndex![rec.pathIndex!.length - 1]).toBe(result.end - result.start - 1);
+    rec.paths!.forEach((p, i) => {
+      expect(Math.abs(p[0] - 1)).toBeLessThan(0.2);
+      expect(p[p.length - 1]).toBeCloseTo(1 + rec.samples[i], 5);
+    });
+    expect(rec.runTrades).toHaveLength(2);
+    expect(rec.runTrades![0]).toHaveLength(result.trades.length);
+    expect(plain.paths).toBeUndefined();
+  });
+
   it('returns null when there are no trades', () => {
     expect(placeboTest(bars, { ...result, trades: [] }, strategy)).toBeNull();
   });

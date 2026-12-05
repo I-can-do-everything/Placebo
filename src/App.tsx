@@ -1,32 +1,33 @@
-import React, { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ArrowDown, Check, Code2, Info, Link2, RotateCw, Upload } from 'lucide-react';
-import { StrategyBuilder } from './components/StrategyBuilder';
+import React, { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { PriceChart } from './components/Charts';
-import { Results, TradesTable } from './components/Results';
+import { StatisticsView, TradesTable } from './components/Results';
 import { Optimizer } from './components/Optimizer';
-import { Button, Field, Notice, Panel, Skeleton, StepHeading, TabPanel, Tabs, selectCls } from './components/ui';
+import { Button, Figure, Notice, Popover, Skeleton, TabPanel, Tabs, Toast } from './components/ui';
 import { Wordmark } from './components/Brand';
 import { ThemeToggle } from './components/ThemeToggle';
 import { AboutDialog } from './components/AboutDialog';
 import { TickerSearch } from './components/TickerSearch';
 import { Breadth } from './components/Breadth';
 import { LiveMonitor } from './components/LiveMonitor';
-import { BuiltBy } from './components/Credits';
+import { SiteFooter, SOURCE_LINK } from './components/Credits';
+import { NumberToken, Protocol } from './components/Protocol';
+import { VerdictView } from './components/Verdict';
 import { runBacktest, type BacktestResult } from './core/engine';
 import { computeStats, type Stats } from './core/metrics';
-import { strategyIndicators, type Strategy } from './core/strategy';
+import { TEMPLATES, strategyIndicators, type Strategy } from './core/strategy';
 import { placeboTest, type PlaceboResult } from './core/placebo';
 import { DIALECT_LABEL, LoadError, MAX_CSV_BYTES, loadBars, loadIndex, parseOhlcvCsv, registerUpload, uploadChoices, type AssetInfo, type SymbolBars } from './lib/data';
 import { INTERVALS, UNIT, barTime, isIntraday, isInterval, unitOf, yearWindow, type Interval } from './core/timeframe';
 import { decodeSessionChecked, displaySymbol, encodeSession, hasSession, isUploadSymbol, type Session } from './lib/share';
-import { longestLookback, strategyWords } from './lib/words';
+import { longestLookback } from './lib/words';
+import { LIMITS } from './lib/validate';
 import { PLACEBO_RUNS } from './components/PlaceboTest';
 import { useTheme } from './lib/theme';
 import { REPO_URL } from './lib/author';
 
 const INITIAL = 10_000;
 
-type Tab = 'results' | 'trades' | 'optimize' | 'breadth' | 'live';
+type Tab = 'verdict' | 'price' | 'stats' | 'trades' | 'optimize' | 'breadth' | 'live';
 type RunState = { ok: true; result: BacktestResult; stats: Stats } | { ok: false; error: string };
 type Message = { tone: 'good' | 'warn' | 'bad' | 'info'; title: string; text: string };
 
@@ -35,8 +36,13 @@ function initialSession() {
   const { hash, search } = window.location;
   if (hasSession(hash)) return decodeSessionChecked(hash);
   if (hasSession(search)) return decodeSessionChecked(search);
-  return decodeSessionChecked(hash);
+  // A fresh visit opens on the worked example from the home page, so the first screen has a verdict to read.
+  const fresh = decodeSessionChecked(hash);
+  if (fresh.issue) return fresh;
+  return { ...fresh, session: { ...fresh.session, strategy: structuredClone(OPENING.strategy) } };
 }
+
+const OPENING = TEMPLATES.find((t) => t.key === 'rsi-reversion') ?? TEMPLATES[0];
 
 /** Returns `value` once it has stopped changing for `ms`, so bursts of edits cause one recompute. */
 function useDebounced<T>(value: T, ms: number): T {
@@ -52,19 +58,15 @@ function useDebounced<T>(value: T, ms: number): T {
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 /** "5,516 daily bars", "3,476 hourly bars", "40 15-minute bars". */
 const barCount = (n: number, interval?: string) => plural(n, `${unitOf(interval).label.toLowerCase()} bar`);
-/** What one choice of bar size means, for the radio group in step 1. */
+/** What one choice of bar size means. */
 const INTERVAL_NOTE: Record<Interval, string> = {
-  '1h': 'about the last two years, live from Yahoo',
-  '1d': 'the full history',
-  '1wk': 'built from daily bars',
-  '1mo': 'built from daily bars',
+  '1h': 'Hourly bars cover about the last two years and come live from Yahoo.',
+  '1d': 'Daily bars cover the full history.',
+  '1wk': 'Weekly bars are built from daily prices.',
+  '1mo': 'Monthly bars are built from daily prices.',
 };
 
-/** Bring the results back into view after opening a market from the breadth table. */
-function jumpToTop() {
-  const el = document.getElementById('results');
-  el?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-}
+const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function jumpTo(e: React.MouseEvent, id: string) {
   e.preventDefault();
@@ -72,7 +74,88 @@ function jumpTo(e: React.MouseEvent, id: string) {
   if (!el) return;
   if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
   el.focus({ preventScroll: true });
-  el.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  el.scrollIntoView({ block: 'start', behavior: reduced() ? 'auto' : 'smooth' });
+}
+
+/** The market token in the first sentence: opens a small search popover. */
+function MarketToken({
+  label,
+  value,
+  onChange,
+  onLoad,
+  onUpload,
+  loading,
+  describedBy,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  onLoad: (s: string) => void;
+  onUpload: () => void;
+  loading: boolean;
+  describedBy?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const btn = useRef<HTMLButtonElement>(null);
+  const id = useId();
+  const close = useCallback(() => setOpen(false), []);
+  const load = (s: string) => {
+    setOpen(false);
+    btn.current?.focus();
+    onLoad(s);
+  };
+  return (
+    <>
+      <button
+        ref={btn}
+        type="button"
+        className="token"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={`Market: ${label}. Change`}
+        aria-describedby={describedBy}
+        onClick={() => setOpen((o) => !o)}
+      >
+        {label}
+      </button>
+      <Popover anchor={btn} open={open} onClose={close} label="Choose the market" width={360}>
+        <form
+          className="px-4 py-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            load(value);
+          }}
+        >
+          <label htmlFor={id} className="mb-1 block text-sm text-ink-3">
+            Ticker or company
+          </label>
+          <div className="flex items-end gap-3">
+            <div className="min-w-0 flex-1">
+              <TickerSearch id={id} value={value} onChange={onChange} onPick={load} inline />
+            </div>
+            <Button type="submit" variant="primary" disabled={loading}>
+              {loading ? 'Loading' : 'Load'}
+            </Button>
+          </div>
+          <p className="mt-3 text-sm text-ink-3">
+            Stocks, ETFs, indices, currencies, futures and crypto. The 24 bundled tickers load at once; anything else comes live from Yahoo Finance.
+          </p>
+          <p className="mt-3 border-t border-rule pt-3 text-sm">
+            <button
+              type="button"
+              className="link min-h-6"
+              onClick={() => {
+                setOpen(false);
+                onUpload();
+              }}
+            >
+              Upload a price file instead
+            </button>
+          </p>
+        </form>
+      </Popover>
+    </>
+  );
 }
 
 export default function App() {
@@ -84,10 +167,8 @@ export default function App() {
   const [data, setData] = useState<{ key: string; bars: SymbolBars } | null>(null);
   const [loadError, setLoadError] = useState<{ symbol: string; text: string; retry: boolean } | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
-  const [tab, setTab] = useState<Tab>('results');
-  const [optimizerOpened, setOptimizerOpened] = useState(false);
-  const [breadthOpened, setBreadthOpened] = useState(false);
-  const [liveOpened, setLiveOpened] = useState(false);
+  const [tab, setTab] = useState<Tab>('verdict');
+  const [opened, setOpened] = useState<Partial<Record<Tab, boolean>>>({});
   /** The bar size of the uploaded file, which decides the bar sizes it can be shown at. */
   const [uploadBase, setUploadBase] = useState<string | null>(null);
   const [logScale, setLogScale] = useState(false);
@@ -99,11 +180,12 @@ export default function App() {
   const keepError = useRef(false);
   const sessionRef = useRef(session);
   sessionRef.current = session;
-  const ids = { symbol: useId(), from: useId(), to: useId(), log: useId(), loadErr: useId(), barSize: useId() };
+  const ids = { loadErr: useId(), log: useId(), name: useId(), nameM: useId() };
   const { strategy, symbol, interval } = session;
   const dataKey = `${symbol}|${interval}`;
   const bars = data?.bars ?? null;
-  const label = bars ? bars.symbol : displaySymbol(symbol);
+  const label = bars ? (bars.uploaded ? bars.uploaded.fileName : bars.symbol) : displaySymbol(symbol);
+  const short = bars ? bars.symbol : displaySymbol(symbol);
 
   useEffect(() => {
     loadIndex()
@@ -129,7 +211,7 @@ export default function App() {
           text: e instanceof LoadError ? e.message : `Something went wrong while loading ${displaySymbol(symbol)}. Press Retry.`,
           retry: e instanceof LoadError ? e.retry : true,
         });
-        // Step 1, the rules, the results and Copy link should all describe what is on screen.
+        // The rule, the results and Copy link should all describe what is on screen.
         const back = lastGood.current;
         if (back && (back.symbol !== symbol || back.interval !== interval)) {
           keepError.current = true;
@@ -154,7 +236,7 @@ export default function App() {
       const next = decodeSessionChecked(h);
       setSession(next.session);
       setSymbolInput(isUploadSymbol(next.session.symbol) ? '' : next.session.symbol);
-      setMessage(next.issue ?? { tone: 'info', title: 'Opened the link', text: `The rules, market and years now come from the link you opened.` });
+      setMessage(next.issue ?? { tone: 'info', title: 'Opened the link', text: `The rule, market and years now come from the link you opened.` });
     };
     window.addEventListener('hashchange', onNav);
     window.addEventListener('popstate', onNav);
@@ -192,7 +274,7 @@ export default function App() {
     if (n < 30)
       return {
         ok: false,
-        error: `The selected years hold only ${barCount(n, dBars.interval)}, and a backtest needs at least 30. Choose a wider range or a shorter bar size in step 1.`,
+        error: `The selected years hold only ${barCount(n, dBars.interval)}, and a backtest needs at least 30. Choose a wider range of years or shorter bars.`,
       };
     try {
       const result = runBacktest(dBars, dStrategy, { start: dWindow.start, end: dWindow.end, initialCapital: INITIAL });
@@ -202,8 +284,12 @@ export default function App() {
     }
   }, [dBars, dStrategy, dWindow]);
 
-  // Runs once per backtest: theme changes, renames and tab switches reuse it.
-  const placebo = useMemo((): PlaceboResult | null => (run?.ok && dBars ? placeboTest(dBars, run.result, dStrategy, { runs: PLACEBO_RUNS, seed: 42 }) : null), [run, dBars, dStrategy]);
+  // Runs once per backtest: theme changes, renames and tab switches reuse it. Recording each run's
+  // path draws no extra random numbers, so the answer is the same as without it.
+  const placebo = useMemo(
+    (): PlaceboResult | null => (run?.ok && dBars ? placeboTest(dBars, run.result, dStrategy, { runs: PLACEBO_RUNS, seed: 42, record: { trades: 0 } }) : null),
+    [run, dBars, dStrategy],
+  );
 
   const indicators = useMemo(() => strategyIndicators(dStrategy), [dStrategy]);
   const lookback = useMemo(() => longestLookback(dStrategy, dBars?.interval), [dStrategy, dBars]);
@@ -233,12 +319,12 @@ export default function App() {
       setCopied(true);
       setMessage(
         isUploadSymbol(symbol)
-          ? { tone: 'info', title: 'Link copied without the data', text: 'The link holds the rules and years, but not your uploaded file. Whoever opens it will be asked to upload the same file.' }
+          ? { tone: 'info', title: 'Link copied without the data', text: 'The link holds the rule and the years, but not your uploaded file. Whoever opens it will be asked to upload the same file.' }
           : null,
       );
       setTimeout(() => setCopied(false), 1800);
     } catch {
-      setMessage({ tone: 'info', title: 'Copy the link from the address bar', text: 'Your browser did not allow copying to the clipboard. The address bar already holds the full strategy, so copying it from there works the same.' });
+      setMessage({ tone: 'info', title: 'Copy the link from the address bar', text: 'Your browser did not allow copying to the clipboard. The address bar already holds the whole rule, so copying it from there works the same.' });
     }
   };
 
@@ -248,9 +334,9 @@ export default function App() {
       return;
     }
     try {
-      const short = f.name.replace(/\.(csv|txt)$/i, '').replace(/[^A-Za-z0-9.\-]/g, '').toUpperCase().slice(0, 24) || 'UPLOAD';
-      const b = parseOhlcvCsv(await f.text(), short, f.name);
-      const key = `@${short}`;
+      const shortName = f.name.replace(/\.(csv|txt)$/i, '').replace(/[^A-Za-z0-9.\-]/g, '').toUpperCase().slice(0, 24) || 'UPLOAD';
+      const b = parseOhlcvCsv(await f.text(), shortName, f.name);
+      const key = `@${shortName}`;
       // The file's own bar size takes its slot: hourly for any intraday file, otherwise its own.
       const slot: Interval = isIntraday(b.interval) ? '1h' : (INTERVALS as string[]).includes(b.interval) ? (b.interval as Interval) : '1d';
       // Uploads get their own "@" key, so they never replace a bundled or live ticker, and
@@ -268,7 +354,7 @@ export default function App() {
         tone: (look && look.bars >= b.d.length) || b.notes.length ? 'warn' : 'good',
         title: `Loaded ${f.name}`,
         text: `Read as ${DIALECT_LABEL[b.dialect]}: ${barCount(b.d.length, b.interval)} from ${barTime(b.d[0], b.interval)} to ${barTime(b.d[b.d.length - 1], b.interval)}.${b.notes.map((n) => ` ${n}.`).join('')} The file stays in this tab and is not part of the share link.${
-          look && look.bars >= b.d.length ? ` The current rules need ${plural(look.bars, u.one, u.many)} of history for ${look.words}, so they cannot trigger on a file this short.` : ''
+          look && look.bars >= b.d.length ? ` The current rule needs ${plural(look.bars, u.one, u.many)} of history for ${look.words}, so it cannot trigger on a file this short.` : ''
         }`,
       });
     } catch (err) {
@@ -280,308 +366,315 @@ export default function App() {
     }
   };
 
+  const openTab = (t: Tab) => {
+    setTab(t);
+    setOpened((o) => (o[t] ? o : { ...o, [t]: true }));
+  };
+  const openMarket = (sym: string) => {
+    setSymbolInput(sym);
+    loadSymbol(sym);
+    openTab('verdict');
+    document.getElementById('main')?.scrollIntoView({ block: 'start', behavior: reduced() ? 'auto' : 'smooth' });
+  };
+
   const asset = bars && !bars.uploaded ? assets.find((a) => a.s === bars.symbol) : undefined;
-  const fromYears = years.filter((y) => session.endYear == null || y <= session.endYear);
-  const toYears = years.filter((y) => session.startYear == null || y >= session.startYear);
+  const firstYear = years[0];
+  const lastYear = years[years.length - 1];
+  const fromYears = years.filter((y) => y !== firstYear && (session.endYear == null || y <= session.endYear));
+  const toYears = years.filter((y) => y !== lastYear && (session.startYear == null || y >= session.startYear));
+  const upload = isUploadSymbol(symbol);
+
+  const nameInput = (id: string, cls: string) => (
+    <>
+      <label htmlFor={id} className="sr-only">
+        Name of the rule
+      </label>
+      <input
+        id={id}
+        value={strategy.name}
+        maxLength={80}
+        onChange={(e) => setStrategy({ ...strategy, name: e.target.value })}
+        className={`min-w-0 max-w-full truncate rounded-sm bg-transparent text-ink [field-sizing:content] hover:bg-paper-2 focus:bg-paper-3 ${cls}`}
+        placeholder="Untitled rule"
+        spellCheck={false}
+      />
+    </>
+  );
+
+  const trade = (
+    // A div, not a p: the market popover inside it holds a form.
+    <div>
+      <b className="font-semibold text-ink">Trade</b>{' '}
+      <MarketToken
+        label={short}
+        value={symbolInput}
+        onChange={setSymbolInput}
+        onLoad={loadSymbol}
+        onUpload={() => fileRef.current?.click()}
+        loading={loading}
+        describedBy={loadError ? ids.loadErr : undefined}
+      />{' '}
+      <select className="token token-quiet" aria-label="Side" value={strategy.side} onChange={(e) => setStrategy({ ...strategy, side: e.target.value as Strategy['side'] })}>
+        <option value="long">long</option>
+        <option value="short">short</option>
+      </select>{' '}
+      on{' '}
+      <select
+        className="token token-quiet"
+        aria-label="Bar size"
+        value={interval}
+        onChange={(e) => {
+          setMessage(null);
+          setSession((p) => ({ ...p, interval: e.target.value as Interval }));
+        }}
+      >
+        {INTERVALS.map((i) => (
+          <option key={i} value={i} disabled={upload && !!uploadBase && !uploadChoices(uploadBase).includes(i)}>
+            {i === '1h' && uploadBase && upload && isIntraday(uploadBase) && uploadBase !== '1h' ? unitOf(uploadBase).label.toLowerCase() : UNIT[i].label.toLowerCase()}
+          </option>
+        ))}
+      </select>{' '}
+      bars from{' '}
+      <select
+        className="token"
+        aria-label="First year"
+        disabled={!years.length}
+        value={session.startYear ?? ''}
+        onChange={(e) => setSession((p) => ({ ...p, startYear: e.target.value ? +e.target.value : null }))}
+      >
+        <option value="">{firstYear ?? '…'}</option>
+        {fromYears.map((y) => (
+          <option key={y}>{y}</option>
+        ))}
+      </select>{' '}
+      to{' '}
+      <select
+        className="token"
+        aria-label="Last year"
+        disabled={!years.length}
+        value={session.endYear ?? ''}
+        onChange={(e) => setSession((p) => ({ ...p, endYear: e.target.value ? +e.target.value : null }))}
+      >
+        <option value="">{lastYear ?? '…'}</option>
+        {toYears.map((y) => (
+          <option key={y}>{y}</option>
+        ))}
+      </select>{' '}
+      with <NumberToken label="Size of each trade in percent of the account" value={strategy.sizePct} min={LIMITS.sizePct[0]} max={LIMITS.sizePct[1]} onChange={(v) => setStrategy({ ...strategy, sizePct: v })} suffix="%" /> of
+      the account.
+    </div>
+  );
+
+  const status = (
+    <div aria-live="polite" className="empty:hidden">
+      {loadError && (
+        <Notice
+          tone="bad"
+          title={`Could not load ${displaySymbol(loadError.symbol)}`}
+          action={
+            loadError.retry ? (
+              <Button onClick={retry} className="text-sm">
+                Retry
+              </Button>
+            ) : undefined
+          }
+        >
+          <span id={ids.loadErr} className="text-sm">
+            {loadError.text}
+            {bars ? ` The page still shows ${bars.uploaded ? bars.uploaded.fileName : bars.symbol}.` : ''}
+          </span>
+        </Notice>
+      )}
+      {!loadError && (upload ? !!uploadBase && uploadBase !== interval && !(interval === '1h' && isIntraday(uploadBase)) : interval === '1h') && (
+        <p className="text-sm text-ink-3">
+          {upload ? `Bars from the uploaded file, combined into ${UNIT[interval].many}. Bars can be made longer than the file's, never shorter.` : INTERVAL_NOTE[interval]}
+        </p>
+      )}
+    </div>
+  );
+
+  const foot = (
+    <>
+      <p>
+        <button type="button" className="link min-h-8" onClick={() => fileRef.current?.click()}>
+          Upload a price file
+        </button>
+      </p>
+      <p className="font-mono text-sm leading-6 text-ink-3" aria-live="polite">
+        {loading ? (
+          <>Loading {displaySymbol(symbol)}…</>
+        ) : bars ? (
+          <>
+            <span className="break-all">{bars.uploaded ? bars.uploaded.fileName : bars.symbol}</span> · {barCount(window_.end - window_.start, bars.interval)} · {bars.uploaded ? 'your file' : 'Yahoo'}
+            <br />
+            {barTime(bars.d[window_.start], bars.interval)} to {barTime(bars.d[window_.end - 1], bars.interval)}
+          </>
+        ) : null}
+      </p>
+      {bars && (
+        <p className="text-sm text-ink-3">
+          {bars.uploaded
+            ? 'Prices are used exactly as they appear in the file, which stays in this tab.'
+            : `${asset?.n ?? bars.name}. ${
+                isIntraday(bars.interval)
+                  ? 'Exchange time, adjusted for splits but not dividends.'
+                  : bars.interval === '1wk' || bars.interval === '1mo'
+                    ? 'Built from daily prices adjusted for splits and dividends; each bar is dated by its first trading day.'
+                    : 'Adjusted for splits and dividends.'
+              }`}
+        </p>
+      )}
+      <a href="#main" onClick={(e) => jumpTo(e, 'main')} className="link mt-2 self-start lg:hidden">
+        See the verdict
+      </a>
+    </>
+  );
+
+  const ready = run?.ok && dBars;
+  const tradesCount = run?.ok ? run.result.trades.length : null;
 
   return (
     <>
       {/* The URL hash holds the strategy, so in-page jumps move focus without touching it. */}
       <a href="#main" className="skip-link" onClick={(e) => jumpTo(e, 'main')}>
-        Skip to the backtester
-      </a>
-      <a href="#results" className="skip-link" onClick={(e) => jumpTo(e, 'results')}>
         Skip to the results
       </a>
-      <header className="sticky top-0 z-40 border-b border-line bg-bg">
-        <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-1 px-2.5 min-[360px]:gap-2 sm:gap-3 sm:px-4">
-          <Wordmark href="/" caption="Backtester" />
+      <a href="#protocol" className="skip-link" onClick={(e) => jumpTo(e, 'protocol')}>
+        Skip to the rule
+      </a>
+      <header className="sticky top-0 z-40 border-b border-rule bg-paper">
+        <div className="flex h-14 items-center gap-4 px-4 sm:px-8">
+          <Wordmark href="/" small />
+          <span aria-hidden="true" className="hidden h-6 w-px bg-rule-2 md:block" />
+          <div className="hidden min-w-0 items-baseline gap-2 md:flex">
+            {nameInput(ids.name, 'px-1 -mx-1')}
+            <span className="shrink-0 whitespace-nowrap text-ink-3">on {short}</span>
+          </div>
           <div className="flex-1" />
-          <Button size="sm" variant="secondary" onClick={share} aria-label={copied ? 'Link copied' : 'Copy link'} title="Copy a link that reopens this exact backtest">
-            {copied ? <Check size={15} aria-hidden="true" /> : <Link2 size={15} aria-hidden="true" />}
-            <span className="hidden sm:inline">{copied ? 'Link copied' : 'Copy link'}</span>
+          <nav aria-label="Placebo" className="flex items-center gap-6">
+            <a href="/validation/" className="hidden text-ink-2 hover:text-ink lg:inline">
+              Method
+            </a>
+            <a href={REPO_URL} target="_blank" rel="noreferrer" className="hidden text-ink-2 hover:text-ink lg:inline">
+              Source
+            </a>
+            <ThemeToggle />
+          </nav>
+          <Button variant="primary" onClick={share} title="Copy a link that reopens this exact backtest">
+            {copied ? 'Link copied' : 'Copy link'}
           </Button>
-          <ThemeToggle />
-          <Button size="sm" variant="ghost" onClick={() => setAbout(true)} aria-haspopup="dialog" aria-label="About Placebo">
-            <Info size={15} aria-hidden="true" />
-            <span className="hidden md:inline">About</span>
-          </Button>
-          <a href={REPO_URL} target="_blank" rel="noreferrer" className="hidden min-h-8 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium text-ink-2 hover:bg-surface-2 hover:text-ink md:inline-flex">
-            <Code2 size={15} aria-hidden="true" /> Source
-          </a>
         </div>
       </header>
       <p className="sr-only" role="status" aria-live="polite">
         {copied ? 'Link copied to the clipboard.' : ''}
       </p>
 
-      <main id="main" tabIndex={-1} className="mx-auto grid max-w-[1600px] grid-cols-1 gap-x-8 gap-y-8 px-3 py-6 sm:px-4 lg:grid-cols-[minmax(340px,400px)_minmax(0,1fr)]">
-        <h1 className="sr-only">Placebo backtester</h1>
-        <div className="scroll-thin min-w-0 space-y-8 lg:sticky lg:top-[57px] lg:max-h-[calc(100dvh-57px)] lg:self-start lg:overflow-y-auto lg:pb-8 lg:pr-3">
-          <section aria-labelledby="step-1">
-            <StepHeading n={1} id="step-1" title="Choose the market">
-              Search for a stock, ETF, index, currency pair, future or cryptocurrency, then choose the bar size and years. The 24 bundled tickers load instantly; anything else
-              comes live from Yahoo Finance.
-            </StepHeading>
-            <form
-              className="flex items-end gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                loadSymbol(symbolInput);
-              }}
-            >
-              <div className="flex-1">
-                <Field label="Ticker or company" htmlFor={ids.symbol}>
-                  <TickerSearch
-                    id={ids.symbol}
-                    value={symbolInput}
-                    onChange={setSymbolInput}
-                    onPick={(sym) => loadSymbol(sym)}
-                    describedBy={loadError ? ids.loadErr : undefined}
-                  />
-                </Field>
-              </div>
-              <Button type="submit" variant="primary" disabled={loading && symbolInput.trim().toUpperCase() === symbol} aria-describedby={loadError ? ids.loadErr : undefined}>
-                {loading && symbolInput.trim().toUpperCase() === symbol ? 'Loading…' : 'Load'}
-              </Button>
-            </form>
-            <fieldset className="mt-3" aria-describedby={ids.barSize}>
-              <legend className="mb-1 text-sm font-medium text-ink-2">Bar size</legend>
-              <div className="grid grid-cols-4 gap-0.5 rounded-md border border-edge bg-surface p-0.5">
-                {INTERVALS.map((i) => {
-                  const allowed = !isUploadSymbol(symbol) || !uploadBase || uploadChoices(uploadBase).includes(i);
-                  const checked = interval === i;
-                  return (
-                    <label
-                      key={i}
-                      className={`flex min-h-8 items-center justify-center rounded text-sm font-medium transition-colors duration-150 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-focus has-[:focus-visible]:outline ${
-                        checked ? 'bg-accent text-accent-ink' : allowed ? 'cursor-pointer text-ink hover:bg-surface-2' : 'cursor-not-allowed text-ink-2 line-through'
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="bar-size"
-                        value={i}
-                        className="sr-only"
-                        checked={checked}
-                        disabled={!allowed}
-                        onChange={() => {
-                          setMessage(null);
-                          setSession((p) => ({ ...p, interval: i }));
-                        }}
-                      />
-                      {i === '1h' && uploadBase && isUploadSymbol(symbol) && isIntraday(uploadBase) && uploadBase !== '1h' ? unitOf(uploadBase).label : UNIT[i].label}
-                    </label>
-                  );
-                })}
-              </div>
-              <p id={ids.barSize} className="mt-1 text-sm text-ink-2">
-                {isUploadSymbol(symbol)
-                  ? `Bars from the uploaded file${uploadBase && uploadBase !== interval && !(interval === '1h' && isIntraday(uploadBase)) ? `, combined into ${UNIT[interval].many}` : ''}. Bars can be made longer than the file's, never shorter.`
-                  : `${UNIT[interval].label} bars: ${INTERVAL_NOTE[interval]}. Rules count bars, so a 20-bar average means 20 ${UNIT[interval].many}.`}
-              </p>
-            </fieldset>
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              <Field label="From" htmlFor={ids.from}>
-                <select
-                  id={ids.from}
-                  className={selectCls}
-                  disabled={!years.length}
-                  value={session.startYear ?? ''}
-                  onChange={(e) => setSession((p) => ({ ...p, startYear: e.target.value ? +e.target.value : null }))}
-                >
-                  <option value="">First available</option>
-                  {fromYears.map((y) => (
-                    <option key={y}>{y}</option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="To" htmlFor={ids.to}>
-                <select
-                  id={ids.to}
-                  className={selectCls}
-                  disabled={!years.length}
-                  value={session.endYear ?? ''}
-                  onChange={(e) => setSession((p) => ({ ...p, endYear: e.target.value ? +e.target.value : null }))}
-                >
-                  <option value="">Latest</option>
-                  {toYears.map((y) => (
-                    <option key={y}>{y}</option>
-                  ))}
-                </select>
-              </Field>
-            </div>
-            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
-              <Button size="sm" onClick={() => fileRef.current?.click()}>
-                <Upload size={14} aria-hidden="true" /> Upload a CSV
-              </Button>
-              <span className="text-sm text-ink-2">A price file at any bar size from Yahoo, TradingView, Stooq, MetaTrader, Binance or your broker.</span>
-            </div>
-            <input
-              ref={fileRef}
-              type="file"
-              accept=".csv,.txt,.tsv,text/csv,text/plain,text/tab-separated-values"
-              className="hidden"
-              tabIndex={-1}
-              aria-hidden="true"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                e.target.value = '';
-                if (f) void onUpload(f);
-              }}
+      <div className="lg:grid lg:grid-cols-[352px_minmax(0,1fr)]">
+        <aside id="protocol" aria-label="The rule" className="scroll-thin bg-paper-2 px-5 py-8 sm:px-8 lg:sticky lg:top-14 lg:h-[calc(100dvh-56px)] lg:overflow-y-auto">
+          <div className="mb-6 md:hidden">{nameInput(ids.nameM, 'text-lg font-medium')}</div>
+          <Protocol strategy={strategy} onChange={setStrategy} onMessage={setMessage} trade={trade} interval={bars?.interval ?? interval} foot={foot} status={status} />
+        </aside>
+
+        <main id="main" tabIndex={-1} className="min-w-0 px-5 pb-24 sm:px-10">
+          <div className="sticky top-14 z-30 bg-paper">
+            <Tabs<Tab>
+              label="Result views"
+              idPrefix="results"
+              value={tab}
+              onChange={openTab}
+              meta="computed in your browser"
+              items={[
+                { key: 'verdict', label: 'Verdict' },
+                { key: 'price', label: 'Price and trades' },
+                { key: 'stats', label: 'Statistics' },
+                { key: 'trades', label: 'Trades', count: tradesCount ?? undefined },
+                { key: 'optimize', label: 'Optimize and validate' },
+                { key: 'breadth', label: 'Across markets' },
+                { key: 'live', label: 'Live signal' },
+              ]}
             />
-            <div aria-live="polite">
-              {loadError && (
-                <Notice
-                  tone="bad"
-                  title={`Could not load ${displaySymbol(loadError.symbol)}`}
-                  className="mt-3"
-                  action={
-                    loadError.retry ? (
-                      <Button size="sm" onClick={retry}>
-                        <RotateCw size={14} aria-hidden="true" /> Retry
-                      </Button>
-                    ) : undefined
-                  }
-                >
-                  <span id={ids.loadErr}>
-                    {loadError.text}
-                    {bars && data?.key !== loadError.symbol ? ` The page still shows ${bars.uploaded ? bars.uploaded.fileName : bars.symbol}.` : ''}
-                  </span>
-                </Notice>
-              )}
-              <p className="mt-3 border-t border-line pt-2 text-sm text-ink-2">
-                {loading ? (
-                  <>Loading {displaySymbol(symbol)}…</>
-                ) : bars?.uploaded ? (
-                  <>
-                    Uploaded file <span className="font-mono text-ink">{bars.uploaded.fileName}</span>: {barCount(window_.end - window_.start, bars.interval)} from {barTime(bars.d[window_.start], bars.interval)} to{' '}
-                    {barTime(bars.d[window_.end - 1], bars.interval)}, with prices used exactly as they appear in the file.
-                  </>
-                ) : bars ? (
-                  <>
-                    <span className="font-mono text-ink">{bars.symbol}</span> {asset?.n ?? bars.name}: {barCount(window_.end - window_.start, bars.interval)} from {barTime(bars.d[window_.start], bars.interval)} to{' '}
-                    {barTime(bars.d[window_.end - 1], bars.interval)}
-                    {isIntraday(bars.interval)
-                      ? ', in the exchange’s local time, adjusted for splits but not for dividends.'
-                      : bars.interval === '1wk' || bars.interval === '1mo'
-                        ? `, built from daily prices adjusted for splits and dividends. Each bar is dated by its first trading day.`
-                        : ', adjusted for splits and dividends.'}
-                  </>
-                ) : null}
-              </p>
-            </div>
-          </section>
-
-          <section aria-labelledby="step-2">
-            <StepHeading n={2} id="step-2" title="Write the rules">
-              Start from a template or build your own. Signals are read on each bar's close and filled at the next bar's open.
-            </StepHeading>
-            <StrategyBuilder strategy={strategy} onChange={setStrategy} onMessage={setMessage} />
-            <a href="#step-3" onClick={(e) => jumpTo(e, 'results')} className="mt-4 flex min-h-10 items-center justify-center gap-1.5 rounded-md border border-edge text-sm font-medium text-ink hover:bg-surface-2 lg:hidden">
-              <ArrowDown size={15} aria-hidden="true" /> See the results
-            </a>
-          </section>
-        </div>
-
-        <section aria-labelledby="step-3" className="min-w-0 scroll-mt-16" id="results">
-          <StepHeading n={3} id="step-3" title="Read the results">
-            Results update as you edit. Start with the summary and the placebo test, then check whether the settings survive out-of-sample on the Optimize tab.
-          </StepHeading>
-
-          <div aria-live="assertive" aria-atomic="true">
-            {message && (
-              <Notice
-                tone={message.tone}
-                title={message.title}
-                className="mb-4"
-                action={
-                  <Button size="sm" variant="ghost" onClick={() => setMessage(null)} aria-label={`Dismiss: ${message.title}`}>
-                    Dismiss
-                  </Button>
-                }
-              >
-                {message.text}
-              </Notice>
-            )}
-          </div>
-
-          <div className="mb-4 border-l-2 border-accent bg-surface py-2.5 pl-4 pr-3">
-            <h3 className="mb-0.5 text-sm font-semibold text-ink-2">The rules in plain words</h3>
-            <p className="text-sm leading-6 text-ink">{strategyWords(strategy, label, bars?.interval)}</p>
           </div>
 
           {run?.ok && lookback && windowBars <= lookback.bars && (
-            <Notice tone="warn" title="Not enough history for these rules" className="mb-4">
-              The rules use {lookback.words}, which needs {plural(lookback.bars, unit.one, unit.many)} of prices before it has a value, but the selected range holds only{' '}
-              {plural(windowBars, unit.one, unit.many)}. They can never trigger here, so choose a wider range or a shorter bar size in step 1, or shorter periods in step 2.
+            <Notice tone="warn" title="Not enough history for this rule" className="mt-8">
+              It uses {lookback.words}, which needs {plural(lookback.bars, unit.one, unit.many)} of prices before it has a value, but the selected years hold only {plural(windowBars, unit.one, unit.many)}.
+              It can never trigger here, so choose a wider range of years, shorter bars or shorter periods.
             </Notice>
           )}
-
-          {!bars && loadError && <p className="text-sm text-ink-2">Results will appear here once market data has loaded. Step 1 explains what went wrong.</p>}
-
+          {run && !run.ok && (
+            <Notice tone="bad" title="This backtest cannot run" role="alert" className="mt-8">
+              {run.error}
+            </Notice>
+          )}
+          {!bars && loadError && <p className="mt-10 max-w-[40rem] text-ink-2">The results appear here once prices have loaded. The note under the rule says what went wrong.</p>}
           {!bars && !loadError && (
-            <div aria-busy="true" aria-label={`Loading ${symbol}`} className="space-y-4">
-              <Panel title={<Skeleton className="h-5 w-48" />}>
-                <Skeleton className="h-[300px] sm:h-[420px]" />
-              </Panel>
-              <Skeleton className="h-10" />
-              <Skeleton className="h-48" />
+            <div aria-busy="true" aria-label={`Loading ${displaySymbol(symbol)}`} className="grid grid-cols-1 gap-16 pt-10 xl:grid-cols-[minmax(0,1fr)_256px]">
+              <div>
+                <Skeleton className="h-4 w-64" />
+                <Skeleton className="mt-4 h-8 w-[28rem] max-w-full" />
+                <Skeleton className="mt-4 h-5 w-full max-w-[40rem]" />
+                <Skeleton className="mt-12 h-[392px]" />
+              </div>
+              <div className="space-y-6">
+                {Array.from({ length: 6 }, (_, i) => (
+                  <Skeleton key={i} className="h-10" />
+                ))}
+              </div>
             </div>
           )}
 
           {bars && dBars && (
-            <div aria-busy={stale || loading} className={`space-y-4 transition-opacity duration-150 ${stale || loading ? 'opacity-60' : ''}`}>
-              <Panel
-                title={
-                  <span>
-                    <span className="font-mono">{dBars.symbol}</span> <span className="font-normal text-ink-2">{dBars.name}</span>
-                  </span>
-                }
-                right={
-                  <label htmlFor={ids.log} className="flex min-h-6 items-center gap-2 text-sm text-ink-2">
-                    <input id={ids.log} type="checkbox" checked={logScale} onChange={(e) => setLogScale(e.target.checked)} /> Log scale
-                  </label>
-                }
-              >
-                <PriceChart bars={dBars} start={dWindow.start} end={dWindow.end} indicators={indicators} result={run?.ok ? run.result : null} logScale={logScale} theme={theme} />
-              </Panel>
-
-              <div className="sticky top-14 z-30 bg-bg pt-1 lg:static lg:pt-0">
-                <Tabs<Tab>
-                  label="Result views"
-                  idPrefix="results"
-                  value={tab}
-                  onChange={(t) => {
-                    setTab(t);
-                    if (t === 'optimize') setOptimizerOpened(true);
-                    if (t === 'breadth') setBreadthOpened(true);
-                    if (t === 'live') setLiveOpened(true);
-                  }}
-                  items={[
-                    { key: 'results', label: 'Performance' },
-                    { key: 'trades', label: `Trades${run?.ok ? ` (${run.result.trades.length})` : ''}` },
-                    { key: 'optimize', label: 'Optimize and validate' },
-                    { key: 'breadth', label: 'Across markets' },
-                    { key: 'live', label: 'Live signal' },
-                  ]}
-                />
-              </div>
-              {run && !run.ok && (
-                <Notice tone="bad" title="This backtest cannot run" role="alert">
-                  {run.error}
-                </Notice>
+            <div aria-busy={stale || loading} className={`transition-opacity duration-150 ${stale || loading ? 'opacity-60' : ''}`}>
+              {ready && tab === 'verdict' && (
+                <TabPanel idPrefix="results" tab="verdict">
+                  <VerdictView
+                    bars={dBars}
+                    result={run.result}
+                    stats={run.stats}
+                    placebo={placebo}
+                    strategy={dStrategy}
+                    label={label}
+                    initial={INITIAL}
+                    onAllStatistics={() => {
+                      openTab('stats');
+                      document.getElementById('results-tab-stats')?.focus();
+                    }}
+                  />
+                </TabPanel>
               )}
-              {run?.ok && (tab === 'results' || tab === 'trades') && (
-                <TabPanel idPrefix="results" tab={tab}>
-                  {tab === 'results' && (
-                    <Results bars={dBars} result={run.result} stats={run.stats} initial={INITIAL} strategy={dStrategy} placebo={placebo} theme={theme} label={dBars.uploaded ? dBars.uploaded.fileName : dBars.symbol} />
-                  )}
-                  {tab === 'trades' && <TradesTable bars={dBars} result={run.result} />}
+              {tab === 'price' && (
+                <TabPanel idPrefix="results" tab="price">
+                  <Figure
+                    className="pt-10"
+                    headingLevel={2}
+                    rule={false}
+                    title={
+                      <>
+                        {dBars.uploaded ? dBars.uploaded.fileName : dBars.symbol} <span className="font-normal text-ink-3">{asset?.n ?? (dBars.uploaded ? '' : dBars.name)}</span>
+                      </>
+                    }
+                    readout={
+                      <label htmlFor={ids.log} className="flex min-h-6 cursor-pointer items-center gap-2 font-sans">
+                        <input id={ids.log} type="checkbox" checked={logScale} onChange={(e) => setLogScale(e.target.checked)} /> Log scale
+                      </label>
+                    }
+                  >
+                    <PriceChart bars={dBars} start={dWindow.start} end={dWindow.end} indicators={indicators} result={run?.ok ? run.result : null} logScale={logScale} theme={theme} />
+                  </Figure>
+                </TabPanel>
+              )}
+              {ready && tab === 'stats' && (
+                <TabPanel idPrefix="results" tab="stats">
+                  <StatisticsView bars={dBars} result={run.result} stats={run.stats} initial={INITIAL} theme={theme} label={label} />
+                </TabPanel>
+              )}
+              {ready && tab === 'trades' && (
+                <TabPanel idPrefix="results" tab="trades">
+                  <TradesTable bars={dBars} result={run.result} />
                 </TabPanel>
               )}
               {/* The optimizer stays mounted once opened, so its ranges and last sweep survive tab switches. */}
-              {run?.ok && (optimizerOpened || tab === 'optimize') && (
+              {ready && (opened.optimize || tab === 'optimize') && (
                 <TabPanel idPrefix="results" tab="optimize" hidden={tab !== 'optimize'}>
                   <Optimizer
                     bars={dBars}
@@ -594,24 +687,13 @@ export default function App() {
                 </TabPanel>
               )}
               {/* Breadth runs in a worker and keeps its last result while other tabs are open. */}
-              {(breadthOpened || tab === 'breadth') && (
+              {(opened.breadth || tab === 'breadth') && (
                 <TabPanel idPrefix="results" tab="breadth" hidden={tab !== 'breadth'}>
-                  <Breadth
-                    strategy={dStrategy}
-                    interval={interval}
-                    startYear={session.startYear}
-                    endYear={session.endYear}
-                    onOpen={(sym) => {
-                      setSymbolInput(sym);
-                      loadSymbol(sym);
-                      setTab('results');
-                      jumpToTop();
-                    }}
-                  />
+                  <Breadth strategy={dStrategy} interval={interval} startYear={session.startYear} endYear={session.endYear} onOpen={openMarket} />
                 </TabPanel>
               )}
               {/* The monitor keeps checking once opened, so alerts keep working while other tabs are open. */}
-              {(liveOpened || tab === 'live') && (
+              {(opened.live || tab === 'live') && (
                 <TabPanel idPrefix="results" tab="live" hidden={tab !== 'live'}>
                   <LiveMonitor
                     strategy={dStrategy}
@@ -620,31 +702,48 @@ export default function App() {
                     startYear={session.startYear}
                     endYear={session.endYear}
                     fallback={dBars}
-                    onOpen={(sym) => {
-                      setSymbolInput(sym);
-                      loadSymbol(sym);
-                      jumpToTop();
-                    }}
+                    onOpen={openMarket}
                   />
                 </TabPanel>
               )}
             </div>
           )}
-        </section>
-      </main>
+        </main>
+      </div>
 
-      <footer className="border-t border-line">
-        <div className="mx-auto max-w-[1600px] space-y-2 px-3 py-6 text-sm text-ink-2 sm:px-4">
-          <BuiltBy />
-          <p>
-            Placebo is an educational tool, not investment advice. Backtests are hypothetical, past performance does not predict future results, and market data comes from Yahoo Finance as is.{' '}
-            <a className="link" href="/validation/">
-              How the numbers were checked
-            </a>
-            .
-          </p>
-        </div>
-      </footer>
+      <input
+        ref={fileRef}
+        type="file"
+        accept=".csv,.txt,.tsv,text/csv,text/plain,text/tab-separated-values"
+        className="hidden"
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (f) void onUpload(f);
+        }}
+      />
+
+      <SiteFooter
+        links={[
+          { href: '/', label: 'Overview' },
+          { href: '/validation/', label: 'How it was checked' },
+          SOURCE_LINK,
+        ]}
+        extra={
+          <button type="button" onClick={() => setAbout(true)} aria-haspopup="dialog" className="self-start text-left text-foot-ink underline decoration-foot-rule decoration-1 underline-offset-[5px] hover:decoration-foot-ink">
+            About Placebo
+          </button>
+        }
+      />
+      <div aria-live="polite" aria-atomic="true" className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex justify-end p-4 sm:p-6">
+        {message && (
+          <Toast tone={message.tone} title={message.title} onDismiss={() => setMessage(null)}>
+            {message.text}
+          </Toast>
+        )}
+      </div>
       <AboutDialog open={about} onClose={() => setAbout(false)} />
     </>
   );

@@ -1,8 +1,7 @@
 import type { ReactNode } from 'react';
-import { ArrowRight, Code2 } from 'lucide-react';
 import { Wordmark } from '../components/Brand';
 import { ThemeToggle } from '../components/ThemeToggle';
-import { BuiltBy } from '../components/Credits';
+import { SiteFooter, SOURCE_LINK } from '../components/Credits';
 import { REPO_URL } from '../lib/author';
 import { num, pct } from '../lib/format';
 import correctness from './results/correctness.json';
@@ -12,6 +11,7 @@ import breadth from './results/breadth.json';
 import breadthDev from './results/breadth-dev.json';
 import timeframes from './results/timeframes.json';
 import live from './results/live.json';
+import summaryJson from './results/summary.json';
 
 /** What each indicator was compared with. */
 const REFERENCE: Record<string, string> = {
@@ -66,34 +66,42 @@ function byIndicator(rows: Err[]) {
   return m;
 }
 
-const sci = (x: number) => (x === 0 ? '0' : x < 1e-3 ? x.toExponential(1).replace('e', ' × 10^') : num(x, 4));
+/** Small numbers in scientific notation with a real superscript: 1.2 × 10⁻¹⁵. */
+const sci = (x: number): ReactNode => {
+  if (x === 0) return '0';
+  if (!(x < 1e-3)) return num(x, 4);
+  const [m, e] = x.toExponential(1).split('e');
+  return (
+    <>
+      {m} × 10<sup className="text-[0.75em]">{e.replace('-', '−')}</sup>
+    </>
+  );
+};
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-4 border-t border-line">
-      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
-        <h2 id={`${id}-title`} className="display text-2xl text-ink">
-          {title}
-        </h2>
-        <div className="mt-5 space-y-5">{children}</div>
-      </div>
+    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-20 pt-20 first:pt-0 md:pt-28">
+      <h2 id={`${id}-title`} className="border-t border-ink pt-4 text-xl font-medium tracking-head text-ink">
+        {title}
+      </h2>
+      <div className="mt-6 space-y-6">{children}</div>
     </section>
   );
 }
 
 function P({ children }: { children: ReactNode }) {
-  return <p className="max-w-[46rem] text-base leading-7 text-ink-2">{children}</p>;
+  return <p className="max-w-[44rem] text-base text-ink-2">{children}</p>;
 }
 
 function Table({ caption, head, rows, numeric = [] }: { caption: string; head: string[]; rows: ReactNode[][]; numeric?: number[] }) {
   return (
-    <div className="scroll-thin overflow-x-auto rounded-lg border border-line bg-surface" role="region" aria-label={caption} tabIndex={0}>
-      <table className="w-full min-w-[640px] text-sm">
-        <caption className="border-b border-line px-4 py-2.5 text-left text-sm font-semibold text-ink">{caption}</caption>
-        <thead className="bg-surface-2 text-left text-ink-2">
+    <div className="scroll-thin overflow-x-auto py-2" role="region" aria-label={`${caption}, scrollable`} tabIndex={0}>
+      <table className="table-rule min-w-[640px] text-sm">
+        <caption className="caption-top pb-4 text-left text-sm font-semibold text-ink">{caption}</caption>
+        <thead>
           <tr>
             {head.map((h, i) => (
-              <th key={h} scope="col" className={`px-4 py-2 font-medium ${numeric.includes(i) ? 'text-right' : ''}`}>
+              <th key={h} scope="col" className={numeric.includes(i) ? 'text-right' : ''}>
                 {h}
               </th>
             ))}
@@ -101,14 +109,14 @@ function Table({ caption, head, rows, numeric = [] }: { caption: string; head: s
         </thead>
         <tbody>
           {rows.map((r, i) => (
-            <tr key={i} className="border-t border-line align-top">
+            <tr key={i}>
               {r.map((c, j) =>
                 j === 0 ? (
-                  <th key={j} scope="row" className="px-4 py-2 text-left font-normal text-ink">
+                  <th key={j} scope="row" className="text-left font-normal text-ink">
                     {c}
                   </th>
                 ) : (
-                  <td key={j} className={`px-4 py-2 ${numeric.includes(j) ? 'whitespace-nowrap text-right font-mono text-ink' : 'text-ink-2'}`}>
+                  <td key={j} className={numeric.includes(j) ? 'whitespace-nowrap text-right font-mono text-ink' : 'text-ink-2'}>
                     {c}
                   </td>
                 ),
@@ -158,6 +166,8 @@ const of = overfitting as unknown as {
   };
 };
 
+const summaryDate = (summaryJson as { generated: string }).generated;
+
 export default function Validation() {
   const steady = byIndicator(correctness.indicatorsSteady as Err[]);
   const all = byIndicator(correctness.indicatorsAll as Err[]);
@@ -167,29 +177,45 @@ export default function Validation() {
   const rs = of.realSearch;
   const boot = of.bootstrap.rows.filter((r) => r.days === 2520);
 
+  const contents = [
+    ['#engine', 'Indicators and engine'],
+    ['#placebo', 'Placebo test and t-test'],
+    ['#ranges', 'Ranges for the headline figures'],
+    ['#overfitting', 'Overfitting checks'],
+    ['#breadth', 'Across markets'],
+    ['#bars', 'Bar sizes'],
+    ['#live', 'Live signals'],
+    ['#data', 'Data sources'],
+  ];
+
   return (
     <>
       <a href="#main" className="skip-link">
         Skip to content
       </a>
-      <header className="border-b border-line">
-        <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:px-6">
-          <Wordmark href="/" caption="Validation" />
+      <div className="mx-auto w-full max-w-[1440px] px-6 md:px-10 xl:px-20">
+        <header className="flex h-16 items-center gap-6 md:h-20 md:gap-10">
+          <Wordmark href="/" />
+          <span aria-hidden="true" className="hidden h-6 w-px bg-rule-2 md:block" />
+          <span className="hidden text-ink-2 md:inline">How it was checked</span>
           <div className="flex-1" />
-          <a href={REPO_URL} target="_blank" rel="noreferrer" className="hidden min-h-9 items-center gap-1.5 rounded-md px-3 text-sm font-medium text-ink-2 hover:bg-surface-2 hover:text-ink md:inline-flex">
-            <Code2 size={15} aria-hidden="true" /> Source
+          <span className="hidden md:contents">
+            <a href={REPO_URL} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center font-medium text-ink-2 transition-colors duration-150 hover:text-ink">
+              Source
+            </a>
+            <ThemeToggle />
+          </span>
+          <a href="/app/" className="inline-flex h-10 shrink-0 items-center rounded bg-brand px-4 font-semibold text-on-brand transition-colors duration-150 hover:bg-brand-hover">
+            Open Placebo
           </a>
-          <ThemeToggle />
-          <a href="/app/" className="hidden min-h-9 items-center rounded-md bg-ink px-3.5 text-sm font-semibold text-bg transition-opacity duration-150 hover:opacity-85 sm:inline-flex">
-            Open the app
-          </a>
-        </div>
-      </header>
+        </header>
+      </div>
 
-      <main id="main" tabIndex={-1}>
-        <div className="mx-auto max-w-6xl px-4 pb-12 pt-10 sm:px-6">
-          <h1 className="display text-3xl text-ink sm:text-4xl">How Placebo's numbers were checked</h1>
-          <div className="mt-5 space-y-4">
+      <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[1440px] px-6 pb-28 outline-none md:px-10 md:pb-40 xl:px-20">
+        <div className="grid grid-cols-1 pt-12 md:grid-cols-12 md:gap-x-8 md:pt-24">
+          <p className="mb-6 font-mono text-sm text-ink-3 md:col-span-12">Validation · run on {summaryDate}</p>
+          <h1 className="text-3xl font-medium tracking-tight text-ink md:col-span-8 md:text-4xl">How Placebo’s numbers were checked</h1>
+          <div className="mt-8 space-y-4 md:col-span-8 md:mt-10 [&_p]:text-lg">
             <P>
               A backtester is only useful if its numbers can be trusted, so every figure Placebo shows was checked against something independent. The indicators and the trade accounting were
               recomputed with TA-Lib and a separately written engine on {correctness.tickers.length} real tickers. The placebo test and the t-test were run on thousands of strategies that cannot have
@@ -207,24 +233,25 @@ export default function Validation() {
               .
             </P>
           </div>
-          <nav aria-label="On this page" className="mt-6 flex flex-wrap gap-2 text-sm">
-            {[
-              ['#engine', 'Indicators and engine'],
-              ['#placebo', 'Placebo test and t-test'],
-              ['#ranges', 'Ranges for the headline figures'],
-              ['#overfitting', 'Overfitting checks'],
-              ['#breadth', 'Across markets'],
-              ['#bars', 'Bar sizes'],
-              ['#live', 'Live signals'],
-              ['#data', 'Data sources'],
-            ].map(([h, t]) => (
-              <a key={h} href={h} className="rounded-md border border-edge px-3 py-1.5 font-medium text-ink hover:bg-surface-2">
-                {t}
-              </a>
-            ))}
-          </nav>
         </div>
 
+        <div className="mt-16 grid grid-cols-1 md:mt-24 lg:grid-cols-12 lg:gap-x-8">
+          <nav aria-label="On this page" className="mb-16 lg:col-span-3 lg:mb-0">
+            <div className="lg:sticky lg:top-8">
+              <p className="border-t border-ink pb-2 pt-4 text-sm text-ink-3">On this page</p>
+              <ol className="text-base">
+                {contents.map(([h, t], i) => (
+                  <li key={h} className="border-b border-rule">
+                    <a href={h} className="flex min-h-10 items-center gap-3 py-1 text-ink-2 transition-colors duration-150 hover:text-ink">
+                      <span className="w-5 font-mono text-sm text-ink-3">{i + 1}</span>
+                      {t}
+                    </a>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </nav>
+          <div className="min-w-0 lg:col-span-9">
         <Section id="engine" title="Indicators and engine">
           <P>
             Every indicator output was recomputed in Python at its default setting and at a second setting, on the full daily history of {correctness.tickers.length} tickers, and compared bar by
@@ -483,18 +510,18 @@ export default function Validation() {
             itself. The reference implementations are TA-Lib (BSD licence), pandas (BSD), NumPy (BSD) and SciPy (BSD). The ticker search uses the Nasdaq Trader symbol directory of US stocks and ETFs as
             republished by Datahub under the ODC public domain dedication, plus hand-picked indexes, currency pairs, futures and cryptocurrencies, each checked against Yahoo Finance. The live signal tab shows Yahoo Finance quotes through the site's own function, and real-time US quotes from Finnhub only where whoever runs the site has added a free Finnhub key; neither is stored.
           </P>
-          <a href="/app/" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-accent px-5 text-base font-semibold text-accent-ink transition-colors duration-150 hover:bg-accent-hover">
-            Open the app <ArrowRight size={18} aria-hidden="true" />
-          </a>
         </Section>
+          </div>
+        </div>
       </main>
 
-      <footer className="border-t border-line bg-surface">
-        <div className="mx-auto max-w-6xl space-y-2 px-4 py-10 text-sm leading-6 text-ink-2 sm:px-6">
-          <BuiltBy />
-          <p>Placebo is educational software and nothing it shows is investment advice.</p>
-        </div>
-      </footer>
+      <SiteFooter
+        links={[
+          { href: '/app/', label: 'Open the app' },
+          { href: '/', label: 'Overview' },
+          SOURCE_LINK,
+        ]}
+      />
     </>
   );
 }

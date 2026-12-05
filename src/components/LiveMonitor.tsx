@@ -1,5 +1,4 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Bell, BellOff, Pause, Play, RotateCw } from 'lucide-react';
 import { conditionDistances, monitorState, SEARCH_RANGE, stateKey, type ConditionDistance, type MonitorState } from '../core/monitor';
 import { COMPARATOR_LABEL, operandLabel, type Strategy } from '../core/strategy';
 import { barTime, unitOf, yearWindow, type Interval } from '../core/timeframe';
@@ -11,7 +10,18 @@ import { isUploadSymbol } from '../lib/share';
 import { useAnnouncer } from '../lib/useAnnouncer';
 import summary from '../validation/results/summary.json';
 import { VALIDATION_URL } from './Reliability';
-import { Button, Field, Kpi, Notice, Panel, selectCls } from './ui';
+import { Block, Button, Disclosure, Field, Notice, selectCls } from './ui';
+
+/** One reading in the row of four at the top: a label, the value, and a line under it. */
+function Reading({ label, value, sub, words = false }: { label: string; value: string; sub?: string; words?: boolean }) {
+  return (
+    <div className="min-w-0 border-t border-rule pt-3">
+      <dt className="text-sm text-ink-3">{label}</dt>
+      <dd className={`mt-1 text-lg text-ink ${words ? 'font-medium' : 'font-mono'}`}>{value}</dd>
+      {sub && <dd className="mt-1 text-sm text-ink-3">{sub}</dd>}
+    </div>
+  );
+}
 
 /** Measured on held-out stocks: how often a fresh provisional daily signal survived to the close. */
 const measured = (summary as { live?: { held: { hours: number; held: number }[] } }).live?.held;
@@ -374,69 +384,68 @@ export function LiveMonitor({
             }.${alerts ? '' : ' Checks pause while this tab is hidden.'}`;
 
   return (
-    <div className="space-y-4">
-      <Panel
+    <div className="space-y-16 pt-10">
+      <Block
+        headingLevel={2}
+        rule={false}
         title={
           <>
             Live signal for <span className="font-mono">{fallback.uploaded ? fallback.uploaded.fileName : symbol}</span>
           </>
         }
-        subtitle={`${strategy.name || 'These rules'} on ${unit.label.toLowerCase()} bars, replayed with the backtest's engine from the first bar of your chosen years to the latest one.`}
+        subtitle={`${strategy.name || 'The rule'} on ${unit.label.toLowerCase()} bars, replayed with the backtest's engine from the first bar of your chosen years to the latest one.`}
         right={
           !uploaded && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Button size="sm" onClick={() => setPaused((p) => !p)}>
-                {paused ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
+              <Button variant="quiet" onClick={() => setPaused((p) => !p)}>
                 {paused ? 'Resume updates' : 'Pause updates'}
               </Button>
               <Button
-                size="sm"
+                variant="quiet"
                 disabled={paused}
                 onClick={() => {
                   manual.current = true;
                   setNonce((x) => x + 1);
                 }}
               >
-                <RotateCw size={14} aria-hidden="true" /> Check now
+                Check now
               </Button>
-              <Button size="sm" variant={alerts ? 'primary' : 'secondary'} onClick={toggleAlerts} disabled={perm === 'unsupported'} title={perm === 'unsupported' ? 'This browser does not offer notifications' : undefined}>
-                {alerts ? <BellOff size={14} aria-hidden="true" /> : <Bell size={14} aria-hidden="true" />}
+              <Button variant="quiet" aria-pressed={alerts} onClick={toggleAlerts} disabled={perm === 'unsupported'} title={perm === 'unsupported' ? 'This browser does not offer notifications' : undefined}>
                 {alerts ? 'Turn off alerts' : 'Turn on alerts'}
               </Button>
             </div>
           )
         }
       >
-        <p id={ids.status} className="text-sm text-ink-2">
+        <p id={ids.status} className="text-sm text-ink-3">
           {status}
         </p>
         {message && (
-          <Notice tone="info" title="Alerts are off" className="mt-3">
+          <Notice tone="info" title="Alerts are off" className="mt-4">
             {message}
           </Notice>
         )}
         {alerts && (
-          <p className="mt-2 text-sm text-ink-2">
+          <p className="mt-3 max-w-[48rem] text-sm text-ink-3">
             Alerts are on. While this tab stays open, Placebo checks every minute when the tab is in view and every five minutes when it is in the background, and shows a browser
             notification when the position or the signal at the latest close changes. Closing the tab stops them; nothing runs on a server.
           </p>
         )}
 
-        <div className="mt-4 grid grid-cols-1 gap-px overflow-hidden rounded-md border border-line bg-line sm:grid-cols-2 xl:grid-cols-4">
-          <Kpi
+        <dl className="mt-8 grid grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-2 xl:grid-cols-4">
+          <Reading
             label={uploaded ? 'Last price in the file' : 'Latest price'}
             value={`${fmtPrice(price)}${q ? ` ${q.currency}` : ''}`}
             sub={change != null ? `${signedPct(change, 2)} on the previous close` : lastDate}
-            tone={change == null || Math.abs(change) < 5e-5 ? undefined : change > 0 ? 'good' : 'bad'}
           />
-          <Kpi
+          <Reading
             label="Position now"
             words
             value={positionWords(state)}
             sub={pos ? `since ${barTime(bars.d[pos.entryIndex], bars.interval)}, ${signedPct(pos.gain, 1)}` : state.ruined ? 'the account has nothing left' : undefined}
           />
-          <Kpi label={forming ? 'If the bar closed now' : 'The latest close says'} words value={actionWords(state, side)} sub={forming ? `provisional, the ${unit.one} is still trading` : `close of ${lastDate}`} />
-          <Kpi
+          <Reading label={forming ? 'If the bar closed now' : 'The latest close says'} words value={actionWords(state, side)} sub={forming ? `provisional, the ${unit.one} is still trading` : `close of ${lastDate}`} />
+          <Reading
             label="Last signal"
             words
             value={ev ? `${ev.kind === 'entry' ? 'Entry' : 'Exit'} ${barTime(bars.d[ev.signalIndex] ?? bars.d[ev.fillIndex], bars.interval)}` : 'None yet'}
@@ -446,10 +455,10 @@ export function LiveMonitor({
                 : 'in the chosen years'
             }
           />
-        </div>
+        </dl>
 
         {state.pending && (
-          <Notice tone={forming ? 'warn' : 'info'} title={forming ? `Provisional ${state.pending.kind} signal` : `${state.pending.kind === 'entry' ? 'Entry' : 'Exit'} signal at the latest close`} className="mt-4">
+          <Notice tone={forming ? 'warn' : 'info'} title={forming ? `Provisional ${state.pending.kind} signal` : `${state.pending.kind === 'entry' ? 'Entry' : 'Exit'} signal at the latest close`} className="mt-8">
             {forming
               ? `If ${symbol} closed at ${fmtPrice(price)}, the rules would ${actionWords(state, side).toLowerCase()}. The ${unit.one} is still trading, so this can change before it closes${
                   q?.session && q.session.end > nowSec && interval !== '1h' ? ` at ${clock(q.session.end, q.timeZone, false)} ${zoneWords(q.timeZone)}` : ''
@@ -472,7 +481,7 @@ export function LiveMonitor({
         )}
 
         {pos && (pos.stop || pos.target || pos.barsLeft != null) && (
-          <p className="mt-3 text-sm text-ink-2">
+          <p className="mt-4 max-w-[48rem] text-sm text-ink-3">
             {[
               pos.stop && `The ${pos.stop.kind === 'trailing' ? 'trailing stop' : 'stop loss'} sits at ${fmtPrice(pos.stop.price)} (${signedPct(pos.stop.price / price - 1, 1)} from here)`,
               pos.target && `the profit target at ${fmtPrice(pos.target)} (${signedPct(pos.target / price - 1, 1)})`,
@@ -484,61 +493,66 @@ export function LiveMonitor({
             . Stops and targets act during the {unit.one}, not only at the close.
           </p>
         )}
-      </Panel>
+      </Block>
 
-      <Panel title="How close each rule is" subtitle={`Each condition on the latest bar, and the close that would change it, ${forming ? `if this ${unit.one} ended there` : `if the next ${unit.one} ended there`}. The search moves only the close (stretching the high or low to reach it), so indicators that use volume or the bar's range can react differently.`} bodyClassName="">
+      <Block headingLevel={2} title="How close each condition is" subtitle={`Each condition on the latest bar, and the close that would change it, ${forming ? `if this ${unit.one} ended there` : `if the next ${unit.one} ended there`}. The search moves only the close (stretching the high or low to reach it), so indicators that use volume or the bar's range can react differently.`}>
+        <div className="space-y-10">
         {[
           { rules: entryRules, title: `Entry rules, ${strategy.entry.logic === 'all' ? 'all must hold' : 'any one is enough'}`, matters: !pos },
           { rules: exitRules, title: `Exit rules, ${strategy.exit.logic === 'all' ? 'all must hold' : 'any one is enough'}`, matters: !!pos },
         ].map((g) => (
-          <div key={g.title} className="scroll-thin overflow-x-auto border-t border-line first:border-t-0" tabIndex={0} role="region" aria-label={`${g.title}, scrollable`}>
-            <table className="w-full min-w-[640px] text-sm">
-              <caption className="px-4 pb-1 pt-3 text-left text-sm font-semibold text-ink">
-                {g.title}
-                {g.matters && <span className="ml-2 font-normal text-ink-2">These decide the next move.</span>}
-              </caption>
-              <thead className="bg-surface-2 text-ink-2">
+          <div key={g.title}>
+            <h3 className="mb-3 font-semibold text-ink">
+              {g.title}
+              {g.matters && <span className="ml-2 text-sm font-normal text-ink-3">These decide the next move.</span>}
+            </h3>
+            <div className="scroll-thin overflow-x-auto" tabIndex={0} role="region" aria-label={`${g.title}, scrollable`}>
+            <table className="table-rule min-w-[640px] text-sm">
+              <caption className="sr-only">{g.title}</caption>
+              <thead>
                 <tr>
-                  <th scope="col" className="px-4 py-2 text-left font-medium">
+                  <th scope="col">
                     Rule
                   </th>
-                  <th scope="col" className="px-4 py-2 text-left font-medium">
+                  <th scope="col">
                     On the latest bar
                   </th>
-                  <th scope="col" className="px-4 py-2 text-left font-medium">
+                  <th scope="col">
                     Values
                   </th>
-                  <th scope="col" className="px-4 py-2 text-left font-medium">
+                  <th scope="col">
                     What would change it
                   </th>
                 </tr>
               </thead>
               <tbody>
                 {g.rules.map((d) => (
-                  <tr key={`${d.group}${d.index}`} className="border-t border-line">
-                    <th scope="row" className="px-4 py-2 text-left font-mono font-normal text-ink">
+                  <tr key={`${d.group}${d.index}`}>
+                    <th scope="row" className="text-left font-mono font-normal text-ink">
                       {ruleWords(d)}
                     </th>
-                    <td className="px-4 py-2">{d.now ? 'Holds' : 'Does not hold'}</td>
-                    <td className="px-4 py-2 font-mono text-ink-2">{valueWords(d)}</td>
-                    <td className="px-4 py-2 text-ink-2">{flipWords(d, forming, unit.one)}</td>
+                    <td className="text-ink">{d.now ? 'Holds' : 'Does not hold'}</td>
+                    <td className="font-mono text-ink-2">{valueWords(d)}</td>
+                    <td className="text-ink-2">{flipWords(d, forming, unit.one)}</td>
                   </tr>
                 ))}
                 {!g.rules.length && (
-                  <tr className="border-t border-line">
-                    <td colSpan={4} className="px-4 py-3 text-ink-2">
-                      No rules in this group.
+                  <tr>
+                    <td colSpan={4} className="text-ink-3">
+                      No conditions in this clause.
                     </td>
                   </tr>
                 )}
               </tbody>
             </table>
+            </div>
           </div>
         ))}
-      </Panel>
+        </div>
+      </Block>
 
       {!uploaded && (
-        <Panel title="Watch a basket as well" subtitle="The same rules on every market in a basket, with each market's position and signal. Baskets are checked every five minutes while their markets trade.">
+        <Block headingLevel={2} title="Watch a basket as well" subtitle="The same rule on every market in a basket, with each market's position and signal. Baskets are checked every five minutes while their markets trade.">
           <div className="max-w-md">
             <Field label="Basket" htmlFor={ids.basket}>
               <select id={ids.basket} className={selectCls} value={basketKey} onChange={(e) => setBasketKey(e.target.value)}>
@@ -553,7 +567,7 @@ export function LiveMonitor({
           </div>
           {basket && (
             <>
-              <p className="mt-2 text-sm text-ink-2">
+              <p className="mt-3 font-mono text-sm text-ink-3">
                 {basketError ??
                   (paused
                     ? 'Updates are paused.'
@@ -563,13 +577,13 @@ export function LiveMonitor({
                         ? 'Checks wait until this tab is shown again.'
                         : `Fetching ${basket.symbols.length} markets, ${PARALLEL} at a time…`)}
               </p>
-              <div className="scroll-thin mt-3 overflow-x-auto rounded-md border border-line" tabIndex={0} role="region" aria-label="Basket signals table, scrollable">
-                <table className="w-full min-w-[720px] whitespace-nowrap text-sm">
+              <div className="scroll-thin mt-6 overflow-x-auto" tabIndex={0} role="region" aria-label="Basket signals table, scrollable">
+                <table className="table-rule dense min-w-[720px] whitespace-nowrap text-sm">
                   <caption className="sr-only">For each market in the basket: latest price, change on the previous close, position now, what the latest close says, and the last signal</caption>
-                  <thead className="bg-surface-2 text-ink-2">
+                  <thead>
                     <tr>
                       {['Market', 'Price', 'Change', 'Position', 'Latest close says', 'Last signal'].map((h, i) => (
-                        <th key={h} scope="col" className={`px-3 py-2 font-medium ${i === 1 || i === 2 ? 'text-right' : 'text-left'}`}>
+                        <th key={h} scope="col" className={i === 1 || i === 2 ? 'text-right' : 'text-left'}>
                           {h}
                         </th>
                       ))}
@@ -581,30 +595,30 @@ export function LiveMonitor({
                       const e = r.state?.lastEvent;
                       const ch = r.quote?.previousClose ? r.quote.price / r.quote.previousClose - 1 : null;
                       return (
-                        <tr key={r.symbol} className="border-t border-line">
-                          <th scope="row" className="px-3 py-1.5 text-left font-normal">
-                            <button type="button" className="link font-mono" onClick={() => onOpen(r.symbol)} title={`Open ${r.symbol} in the backtester`}>
+                        <tr key={r.symbol}>
+                          <th scope="row" className="text-left font-normal">
+                            <button type="button" className="link min-h-6 font-mono" onClick={() => onOpen(r.symbol)} title={`Open ${r.symbol} in the backtester`}>
                               {r.symbol}
                             </button>
                           </th>
                           {r.error ? (
-                            <td colSpan={5} className="whitespace-normal px-3 py-1.5 text-ink-2">
+                            <td colSpan={5} className="whitespace-normal text-ink-2">
                               {r.error}
                             </td>
                           ) : !r.state || !b || !r.quote ? (
-                            <td colSpan={5} className="px-3 py-1.5 text-ink-2">
+                            <td colSpan={5} className="text-ink-3">
                               Waiting for prices…
                             </td>
                           ) : (
                             <>
-                              <td className="px-3 py-1.5 text-right font-mono">{fmtPrice(r.quote.price)}</td>
-                              <td className={`px-3 py-1.5 text-right font-mono ${ch == null ? '' : ch >= 0 ? 'text-good' : 'text-bad'}`}>{signedPct(ch, 2)}</td>
-                              <td className="px-3 py-1.5">{positionWords(r.state)}</td>
-                              <td className="px-3 py-1.5">
+                              <td className="text-right font-mono text-ink">{fmtPrice(r.quote.price)}</td>
+                              <td className="text-right font-mono text-ink-2">{signedPct(ch, 2)}</td>
+                              <td className="text-ink">{positionWords(r.state)}</td>
+                              <td className="text-ink">
                                 {actionWords(r.state, side)}
                                 {r.state.pending && r.series?.forming ? ' (provisional)' : ''}
                               </td>
-                              <td className="px-3 py-1.5 font-mono text-ink-2">{e ? `${e.kind === 'entry' ? 'Entry' : 'Exit'} ${barTime(b.d[e.signalIndex] ?? b.d[e.fillIndex], b.interval)}` : 'None'}</td>
+                              <td className="font-mono text-ink-2">{e ? `${e.kind === 'entry' ? 'Entry' : 'Exit'} ${barTime(b.d[e.signalIndex] ?? b.d[e.fillIndex], b.interval)}` : 'None'}</td>
                             </>
                           )}
                         </tr>
@@ -615,11 +629,11 @@ export function LiveMonitor({
               </div>
             </>
           )}
-        </Panel>
+        </Block>
       )}
 
-      <Panel title="How fresh these prices are">
-        <div className="space-y-2 text-sm leading-6 text-ink-2">
+      <Block headingLevel={2} title="How fresh these prices are">
+        <div className="max-w-[48rem] space-y-3 text-sm text-ink-2">
           {uploaded ? (
             <p>Uploaded prices are used exactly as they are in the file. Nothing is fetched, so the view stays as it is until you upload a newer file.</p>
           ) : (
@@ -632,21 +646,28 @@ export function LiveMonitor({
                   ? `The last trade in this answer was at ${clock(q.time, q.timeZone)} ${zoneWords(q.timeZone)}, ${ago(nowSec - q.time)}${nowSec - q.served > 20 ? `, and the answer itself was prepared ${ago(nowSec - q.served)}` : ''}.`
                   : ''}
               </p>
-              <p>
-                {current?.series.history === 'snapshot' ? 'Bars before the last month come from the snapshot bundled with this site' : 'Bars before the last month come from Yahoo Finance'}, and the last{' '}
-                {interval === '1h' ? 'five days of hourly bars are' : 'month of daily bars is'} refreshed with every check. If a dividend or a split has come since the older bars were saved, they are
-                rescaled to today's prices, so the latest price, stops and targets are all on one footing; that is why past fills here can differ slightly from the backtest. A bar that is still trading counts as it stands, so a signal on it is provisional until it closes.
-                {interval === '1wk' || interval === '1mo' ? ` A ${unit.one} counts as finished once its last weekday has closed; market holidays are not known here.` : ''}
-                {endYear != null ? ` The To year in step 1 limits only the backtest; this view always runs to the latest bar.` : ''}
-              </p>
-              {q && !q.realtimeConfigured && (
-                <p>This copy of Placebo has no real-time quote provider set up. Whoever runs it can add a free Finnhub key on the server to get real-time prices for US stocks and funds; nothing changes for other markets.</p>
-              )}
+              <p>This view shows what the rule would do, not advice. Fills in the backtest happen at the next open with your costs added, and a real order may fill elsewhere.</p>
+              <div className="border-t border-rule">
+                <Disclosure label="How the bars are kept up to date">
+                  <div className="space-y-3">
+                  <p>
+                    {current?.series.history === 'snapshot' ? 'Bars before the last month come from the snapshot bundled with this site' : 'Bars before the last month come from Yahoo Finance'}, and the last{' '}
+                    {interval === '1h' ? 'five days of hourly bars are' : 'month of daily bars is'} refreshed with every check. If a dividend or a split has come since the older bars were saved, they are
+                    rescaled to today's prices, so the latest price, stops and targets are all on one footing; that is why past fills here can differ slightly from the backtest. A bar that is still trading counts as it stands, so a signal on it is provisional until it closes.
+                    {interval === '1wk' || interval === '1mo' ? ` A ${unit.one} counts as finished once its last weekday has closed; market holidays are not known here.` : ''}
+                    {endYear != null ? ` The last year in the rule limits only the backtest; this view always runs to the latest bar.` : ''}
+                  </p>
+                  {q && !q.realtimeConfigured && (
+                    <p>This copy of Placebo has no real-time quote provider set up. Whoever runs it can add a free Finnhub key on the server to get real-time prices for US stocks and funds; nothing changes for other markets.</p>
+                  )}
+                  </div>
+                </Disclosure>
+              </div>
             </>
           )}
-          <p>This view shows what the rules would do, not advice. Fills in the backtest happen at the next open with your costs added, and a real order may fill elsewhere.</p>
+          {uploaded && <p>This view shows what the rule would do, not advice. Fills in the backtest happen at the next open with your costs added, and a real order may fill elsewhere.</p>}
         </div>
-      </Panel>
+      </Block>
 
       <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {said}

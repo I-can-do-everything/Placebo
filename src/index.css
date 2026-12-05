@@ -1,183 +1,218 @@
 @import 'tailwindcss';
 
 /*
- * Placebo design system.
+ * Placebo design system: the lab instrument.
  *
- * Character: a clinical lab report. Neutral graphite and white, ruled hairlines,
- * one cobalt accent for the strategy under test and a vermilion accent for the
- * control group (placebo runs, buy and hold). Archivo for text, Red Hat Mono for
- * figures. Every color below is a semantic token with a light and a dark value;
- * components never use raw hex.
+ * Graphite ink on cool paper, one deep petrol for identity, the single primary action of a
+ * view and the strategy's line in every chart. Placebo runs are always a neutral warm grey, so
+ * every figure reads the same way: the rule against a grey cloud of chance. Schibsted Grotesk
+ * (400 to 600) sets the words, Source Code Pro the numbers in columns, ticks and dates.
+ * Nothing is italic and nothing is rounded beyond 4px.
  *
- * Contrast (WCAG 2.2, measured): ink / ink-2 / ink-3 clear 4.5:1 on bg, surface
- * and surface-2 in both themes; accent, control and the status inks clear 4.5:1
- * as text; edge (control borders) clears 3:1 against bg and surface.
+ * Contrast (WCAG 2.2, measured on the surfaces below): ink 15.3:1, ink-2 7.4:1 and ink-3 5.3:1
+ * on paper (4.9:1 on paper-2) in light; 8.5:1 and 6.0:1 for ink-2 and ink-3 in dark. The brand
+ * clears 7.8:1 on paper in both themes, and so does text on a brand fill. Form fields are drawn
+ * with an ink-3 underline, which clears 3:1 against every surface it sits on.
+ *
+ * Chart colours were checked with the dataviz skill's validate_palette.js against these
+ * surfaces (light #f5f6f4, dark #0f1315). The categorical order below passes every adjacent
+ * gate in both themes: worst CVD ΔE 15.0 light and 14.9 dark, normal vision 19.6 and 19.4.
+ * Slot 1 is the strategy; placebo runs and buy and hold are neutral reference marks, not hues.
  */
 
 :root {
   color-scheme: light;
-  --bg: #fcfcfd;
-  --surface: #ffffff;
-  --surface-2: #f3f4f6;
-  --line: #e3e5e9; /* decorative hairlines and table rules */
-  --edge: #858a96; /* boundaries of interactive controls, 3:1 */
-  --ink: #16181d;
-  --ink-2: #474c57;
-  --ink-3: #626774;
-  --accent: #2348d4;
-  --accent-hover: #1b3aae;
-  --accent-ink: #ffffff; /* text on an accent fill */
-  --accent-wash: #eef1fd;
-  --control: #c2410c;
-  --control-wash: #fdf1ec;
-  --focus: #2348d4;
-  --good: #137a3a;
-  --good-wash: #edf7f0;
-  --warn: #8f5300;
-  --warn-wash: #fbf4e8;
-  --bad: #b42318;
-  --bad-wash: #fdf0ef;
-  --shadow: 0 1px 2px rgb(22 24 29 / 0.06), 0 8px 24px rgb(22 24 29 / 0.08);
+  --paper: #f5f6f4;
+  --paper-2: #eceeeb;
+  --paper-3: #fbfbfa;
+  --ink: #1b1f22;
+  --ink-2: #4a5257;
+  --ink-3: #5f676c;
+  --rule: rgb(27 31 34 / 0.12);
+  --rule-2: rgb(27 31 34 / 0.26);
+  --brand: #0e5560;
+  --brand-hover: #0a4650;
+  --on-brand: #f2f5f4;
+  --brand-wash: #dfe9e8;
+  --focus: #0e5560;
 
-  /* Charts. Categorical order validated with the dataviz validator against
-     the chart surface (#ffffff light, #1a1c20 dark), adjacent pairs, all pass. */
-  --chart-1: #2348d4; /* cobalt: the strategy */
-  --chart-2: #c2410c; /* vermilion: the control (buy and hold, placebo runs) */
-  --chart-3: #008c7a;
-  --chart-4: #b7791f;
-  --chart-5: #8b5cf6;
-  --chart-6: #c0267e;
-  --chart-grid: #eceef1;
-  --chart-axis: #c9ccd3;
-  --chart-candle: #5b606c;
-  --chart-div-neg: #c2410c;
-  --chart-div-mid: #e6e8ec;
-  --chart-div-pos: #2348d4;
+  --band: #0e5560;
+  --on-band: #f2f5f4;
+  --on-band-2: #b4d0d1;
+  --band-dot: #8fb3b6;
+  --band-rule: rgb(242 245 244 / 0.28);
+
+  --foot: #1b1f22;
+  --foot-ink: #e6e9e8;
+  --foot-ink-2: #a9b0b3;
+  --foot-rule: rgb(230 233 232 / 0.14);
+  --foot-strip: #5fb4ba;
+  --foot-dot: #8b847a;
+
+  /* State words only ever sit beside an icon and a word that says the same thing. */
+  --warn: #7f5a12;
+  --bad: #a3392f;
+
+  /* Charts */
+  --strat: #006c94;
+  --hold: #2b3135;
+  --cloud: #857e73;
+  --cloud-op: 0.095;
+  --dot: #8a8378;
+  --grid: #e1e4e1;
+  --axis: #b9bfbc;
+  --series-1: #006c94;
+  --series-2: #b0602c;
+  --series-3: #6d5398;
+  --series-4: #357339;
+  --series-5: #4b5ea2;
+  --series-6: #5c6c14;
+  /* Sequential petrol ramp for the optimizer grid, light to dark. */
+  --hm-0: #e3eceb;
+  --hm-1: #c4d8d8;
+  --hm-2: #97bcbe;
+  --hm-3: #5e959b;
+  --hm-4: #2f6f78;
+  --hm-5: #0e5560;
+  --hm-ink: #1b1f22;
+  --hm-ink-strong: #f2f5f4;
+
+  --shadow-pop: 0 12px 32px -12px rgb(15 19 21 / 0.28), 0 1px 2px rgb(15 19 21 / 0.06);
 }
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #131417;
-  --surface: #1a1c20;
-  --surface-2: #22252a;
-  --line: #2d3036;
-  --edge: #6b707b;
-  --ink: #ececee;
-  --ink-2: #b8bbc3;
-  --ink-3: #9599a3;
-  --accent: #7b93ff;
-  --accent-hover: #9aadff;
-  --accent-ink: #0f1115;
-  --accent-wash: #1f2540;
-  --control: #ff7a45;
-  --control-wash: #33201a;
-  --focus: #9aadff;
-  --good: #4cc38a;
-  --good-wash: #15291f;
-  --warn: #e5ad45;
-  --warn-wash: #2d2414;
-  --bad: #ff7b72;
-  --bad-wash: #331b1a;
-  --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 10px 28px rgb(0 0 0 / 0.45);
+  --paper: #0f1315;
+  --paper-2: #161b1e;
+  --paper-3: #1c2226;
+  --ink: #e6e9e8;
+  --ink-2: #a9b0b3;
+  --ink-3: #8b9397;
+  --rule: rgb(230 233 232 / 0.11);
+  --rule-2: rgb(230 233 232 / 0.24);
+  --brand: #5fb4ba;
+  --brand-hover: #7cc4c9;
+  --on-brand: #0f1315;
+  --brand-wash: #17302f;
+  --focus: #7cc4c9;
 
-  --chart-1: #7b93ff;
-  --chart-2: #f26a32;
-  --chart-3: #22a896;
-  --chart-4: #c0912a;
-  --chart-5: #a786f5;
-  --chart-6: #e0609f;
-  --chart-grid: #26292e;
-  --chart-axis: #3b3f46;
-  --chart-candle: #a3a7b0;
-  --chart-div-neg: #f26a32;
-  --chart-div-mid: #33363c;
-  --chart-div-pos: #7b93ff;
-}
+  --band: #0b3a42;
+  --on-band: #e8f0f0;
+  --on-band-2: #9fc0c2;
+  --band-dot: #5f8f94;
+  --band-rule: rgb(232 240 240 / 0.22);
 
-/* Without JavaScript the theme script never runs; follow the OS setting. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) {
-    color-scheme: dark;
-    --bg: #131417;
-    --surface: #1a1c20;
-    --surface-2: #22252a;
-    --line: #2d3036;
-    --edge: #6b707b;
-    --ink: #ececee;
-    --ink-2: #b8bbc3;
-    --ink-3: #9599a3;
-    --accent: #7b93ff;
-    --accent-hover: #9aadff;
-    --accent-ink: #0f1115;
-    --accent-wash: #1f2540;
-    --control: #ff7a45;
-    --control-wash: #33201a;
-    --focus: #9aadff;
-    --good: #4cc38a;
-    --good-wash: #15291f;
-    --warn: #e5ad45;
-    --warn-wash: #2d2414;
-    --bad: #ff7b72;
-    --bad-wash: #331b1a;
-  }
+  --foot: #0a0d0e;
+  --foot-ink: #e6e9e8;
+  --foot-ink-2: #a9b0b3;
+  --foot-rule: rgb(230 233 232 / 0.1);
+  --foot-strip: #5fb4ba;
+  --foot-dot: #77716a;
+
+  --warn: #d9ad62;
+  --bad: #e58f84;
+
+  --strat: #26a0b8;
+  --hold: #bcc2c4;
+  --cloud: #a39b8f;
+  --cloud-op: 0.08;
+  --dot: #77716a;
+  --grid: #1e2427;
+  --axis: #384044;
+  --series-1: #26a0b8;
+  --series-2: #c9824c;
+  --series-3: #8a70b8;
+  --series-4: #539156;
+  --series-5: #677cc2;
+  --series-6: #788a37;
+  --hm-0: #18272a;
+  --hm-1: #1b3a3f;
+  --hm-2: #1f5259;
+  --hm-3: #2b6f77;
+  --hm-4: #3f9097;
+  --hm-5: #5fb4ba;
+  --hm-ink: #e6e9e8;
+  --hm-ink-strong: #0f1315;
+
+  --shadow-pop: 0 16px 40px -12px rgb(0 0 0 / 0.6), 0 1px 2px rgb(0 0 0 / 0.4);
 }
 
 @theme inline {
-  --color-bg: var(--bg);
-  --color-surface: var(--surface);
-  --color-surface-2: var(--surface-2);
-  --color-line: var(--line);
-  --color-edge: var(--edge);
+  --color-paper: var(--paper);
+  --color-paper-2: var(--paper-2);
+  --color-paper-3: var(--paper-3);
   --color-ink: var(--ink);
   --color-ink-2: var(--ink-2);
   --color-ink-3: var(--ink-3);
-  --color-accent: var(--accent);
-  --color-accent-hover: var(--accent-hover);
-  --color-accent-ink: var(--accent-ink);
-  --color-accent-wash: var(--accent-wash);
-  --color-control: var(--control);
-  --color-control-wash: var(--control-wash);
+  --color-rule: var(--rule);
+  --color-rule-2: var(--rule-2);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-on-brand: var(--on-brand);
+  --color-brand-wash: var(--brand-wash);
   --color-focus: var(--focus);
-  --color-good: var(--good);
-  --color-good-wash: var(--good-wash);
+  --color-band: var(--band);
+  --color-on-band: var(--on-band);
+  --color-on-band-2: var(--on-band-2);
+  --color-band-rule: var(--band-rule);
+  --color-foot: var(--foot);
+  --color-foot-ink: var(--foot-ink);
+  --color-foot-ink-2: var(--foot-ink-2);
+  --color-foot-rule: var(--foot-rule);
+  --color-foot-strip: var(--foot-strip);
   --color-warn: var(--warn);
-  --color-warn-wash: var(--warn-wash);
   --color-bad: var(--bad);
-  --color-bad-wash: var(--bad-wash);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --shadow-pop: var(--shadow);
+  --color-strat: var(--strat);
+  --color-hold: var(--hold);
+  --color-dot: var(--dot);
+  --color-grid: var(--grid);
+  --color-axis: var(--axis);
+  --shadow-pop: var(--shadow-pop);
 }
 
 @theme {
-  --font-sans: 'Archivo Variable', 'Archivo', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-mono: 'Red Hat Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-sans: 'Schibsted Grotesk Variable', 'Schibsted Grotesk', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'Source Code Pro Variable', 'Source Code Pro', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  /* Type scale (rem, 16px root). Nothing below 12px. */
-  --text-xs: 0.75rem;
-  --text-xs--line-height: 1.125rem;
+  /*
+   * Type scale. The app uses three sizes (13, 15, 28) plus 12px mono ticks; the landing uses
+   * 13, 15, 17, 24, 48 and 72, never more than three in one viewport-sized region.
+   */
+  --text-tick: 0.75rem;
+  --text-tick--line-height: 1rem;
   --text-sm: 0.8125rem;
   --text-sm--line-height: 1.25rem;
   --text-base: 0.9375rem;
   --text-base--line-height: 1.5rem;
   --text-lg: 1.0625rem;
-  --text-lg--line-height: 1.625rem;
-  --text-xl: 1.25rem;
-  --text-xl--line-height: 1.75rem;
-  --text-2xl: 1.625rem;
-  --text-2xl--line-height: 2.125rem;
+  --text-lg--line-height: 1.75rem;
+  --text-xl: 1.5rem;
+  --text-xl--line-height: 2rem;
+  --text-2xl: 1.75rem;
+  --text-2xl--line-height: 2.25rem;
   --text-3xl: 2.125rem;
   --text-3xl--line-height: 2.5rem;
-  --text-4xl: 2.75rem;
-  --text-4xl--line-height: 3.125rem;
+  --text-4xl: 3rem;
+  --text-4xl--line-height: 3.5rem;
+  --text-stat: 2rem;
+  --text-stat--line-height: 2.5rem;
+  --text-sentence-sm: 1.5rem;
+  --text-sentence-sm--line-height: 2.75rem;
+  --text-sentence: 2.5rem;
+  --text-sentence--line-height: 4rem;
+  --text-hero-sm: 2.75rem;
+  --text-hero-sm--line-height: 3rem;
+  --text-hero: 4.5rem;
+  --text-hero--line-height: 4.75rem;
 
-  /* Radius scale: small and squared off, like ruled paper. */
-  --radius-sm: 3px;
+  --tracking-head: -0.015em;
+  --tracking-tight: -0.025em;
+  --tracking-display: -0.03em;
+
+  /* Four pixels on buttons, popovers and heat cells; nothing else is rounded. */
+  --radius-sm: 4px;
+  --radius: 4px;
   --radius-md: 4px;
-  --radius-lg: 6px;
-  --radius-xl: 8px;
-
-  /* Spacing uses Tailwind's 4px base (1 = 4px). Section rhythm: 4, 6, 10, 16. */
 }
 
 @layer base {
@@ -185,43 +220,59 @@
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
   }
+  /* In the app the header and the tab row stay pinned, so keyboard focus is scrolled clear of both. */
+  :root:has(#protocol) {
+    scroll-padding-top: 128px;
+  }
   body {
-    background: var(--bg);
+    background: var(--paper);
     color: var(--ink);
     font-family: var(--font-sans);
     font-size: var(--text-base);
-    line-height: 1.5;
+    line-height: 1.5rem;
+    font-weight: 400;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
   }
   h1,
   h2,
   h3,
   h4 {
     text-wrap: balance;
+    font-style: normal;
+    font-weight: 500;
   }
   p {
     text-wrap: pretty;
   }
-  /* Figures: tabular so columns of numbers line up. */
+  em,
+  i,
+  cite,
+  dfn {
+    font-style: normal;
+  }
+  /* Tabular figures only where numbers stand in columns: in Schibsted they also widen commas and stops. */
   .font-mono,
-  table,
   .num {
     font-variant-numeric: tabular-nums;
   }
+  .font-mono {
+    letter-spacing: 0;
+  }
   ::selection {
-    background: var(--accent-wash);
+    background: var(--brand-wash);
     color: var(--ink);
   }
   :focus-visible {
     outline: 2px solid var(--focus);
-    outline-offset: 2px;
+    outline-offset: 3px;
     border-radius: 2px;
   }
   input[type='checkbox'],
   input[type='radio'],
   input[type='range'] {
-    accent-color: var(--accent);
+    accent-color: var(--brand);
   }
   input[type='checkbox'] {
     width: 18px;
@@ -232,59 +283,205 @@
     display: none !important;
   }
   dialog::backdrop {
-    background: rgb(10 11 13 / 0.55);
+    background: rgb(15 19 21 / 0.5);
+  }
+  button {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
   }
 }
 
 @layer components {
-  /* Display headings use Archivo's width axis, slightly expanded. */
-  .display {
-    font-stretch: 112%;
-    font-weight: 650;
-    letter-spacing: -0.015em;
-  }
   .skip-link {
     position: absolute;
-    left: 12px;
-    top: -60px;
+    left: 16px;
+    top: -80px;
     z-index: 100;
-    padding: 8px 14px;
-    border-radius: var(--radius-md);
-    background: var(--accent);
-    color: var(--accent-ink);
-    font-weight: 600;
+    padding: 8px 16px;
+    border-radius: 4px;
+    background: var(--paper-3);
+    color: var(--ink);
+    font-weight: 500;
+    box-shadow: var(--shadow-pop);
   }
   .skip-link:focus {
-    top: 10px;
+    top: 12px;
   }
-  .skeleton {
-    background: linear-gradient(90deg, var(--surface-2) 0%, var(--line) 50%, var(--surface-2) 100%);
-    background-size: 200% 100%;
-    animation: shimmer 1.4s ease-in-out infinite;
-    border-radius: var(--radius-md);
-  }
+  /* Underlined text links: the secondary action everywhere. */
   .link {
-    color: var(--accent);
+    color: var(--ink);
     text-decoration: underline;
+    text-decoration-color: var(--rule-2);
     text-decoration-thickness: 1px;
-    text-underline-offset: 3px;
+    text-underline-offset: 5px;
+    font-weight: 500;
+    transition: text-decoration-color 150ms;
   }
   .link:hover {
-    text-decoration-thickness: 2px;
+    text-decoration-color: var(--ink);
+  }
+  /* Form fields: a tonal surface with an underline, never a box. */
+  .field {
+    width: 100%;
+    min-height: 40px;
+    border: 0;
+    border-bottom: 1px solid var(--ink-3);
+    border-radius: 0;
+    background: var(--paper-3);
+    padding: 8px 10px;
+    color: var(--ink);
+    font: inherit;
+    font-size: var(--text-base);
+    line-height: 1.5rem;
+    transition: border-color 150ms, background-color 150ms;
+  }
+  .field:hover {
+    border-bottom-color: var(--ink);
+  }
+  .field:focus-visible {
+    border-bottom-color: var(--brand);
+    outline-offset: 2px;
+  }
+  .field::placeholder {
+    color: var(--ink-3);
+  }
+  .field:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  .field[aria-invalid='true'] {
+    border-bottom-color: var(--bad);
+  }
+  select.field {
+    appearance: none;
+    padding-right: 32px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%235f676c' stroke-width='1.5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+  }
+  :root[data-theme='dark'] select.field {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238b9397' stroke-width='1.5'/%3E%3C/svg%3E");
+  }
+  .field-sm {
+    min-height: 32px;
+    padding: 4px 8px;
+    font-size: var(--text-sm);
+    line-height: 1.25rem;
+  }
+  select.field-sm {
+    padding-right: 26px;
+    background-position: right 8px center;
   }
   .scroll-thin {
     scrollbar-width: thin;
-    scrollbar-color: var(--line) transparent;
+    scrollbar-color: var(--rule-2) transparent;
+  }
+  /* A hairline table: ink rule under the head, light rules between rows, no fills. */
+  .table-rule {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .table-rule thead th {
+    font-size: var(--text-sm);
+    line-height: 1.25rem;
+    font-weight: 500;
+    color: var(--ink-3);
+    padding: 0 16px 8px 0;
+    border-bottom: 1px solid var(--ink);
+    text-align: left;
+    vertical-align: bottom;
+  }
+  .table-rule tbody > tr > * {
+    padding: 10px 16px 10px 0;
+    border-bottom: 1px solid var(--rule);
+    vertical-align: top;
+  }
+  .table-rule thead th:last-child,
+  .table-rule tbody > tr > *:last-child {
+    padding-right: 0;
+  }
+  .table-rule.dense tbody > tr > * {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+  /*
+   * Tokens: every editable value in a rule sentence. A 1.5px petrol underline, ink text; native
+   * selects and inputs are restyled in place so the browser keeps their keyboard behaviour.
+   */
+  .token {
+    display: inline;
+    color: var(--ink);
+    font: inherit;
+    font-weight: 500;
+    line-height: inherit;
+    background: transparent;
+    border: 0;
+    border-bottom: 1.5px solid var(--brand);
+    border-radius: 0;
+    padding: 0 0 1px;
+    margin: 0;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 150ms, box-shadow 150ms;
+  }
+  .token:hover {
+    background: var(--brand-wash);
+    box-shadow: 0 0 0 2px var(--brand-wash);
+  }
+  .token[aria-expanded='true'] {
+    background: var(--paper-3);
+    box-shadow: 0 0 0 4px var(--paper-3);
+  }
+  select.token,
+  input.token {
+    appearance: none;
+    field-sizing: content;
+    vertical-align: baseline;
+  }
+  input.token {
+    cursor: text;
+    min-width: 1.5rem;
+    text-align: center;
+  }
+  /* Words that can be changed but are not values (comparisons, "and", "long"): a quiet dotted rule. */
+  .token-quiet {
+    font-weight: 400;
+    color: var(--ink-2);
+    border-bottom: 1px dotted var(--ink-3);
+  }
+  .token-quiet:hover {
+    color: var(--ink);
+  }
+  .token-n {
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+  }
+  .skeleton {
+    background: var(--paper-2);
+    border-radius: 4px;
+    animation: breathe 1.6s ease-in-out infinite;
   }
 }
 
-@keyframes shimmer {
+@keyframes breathe {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@keyframes rise {
   from {
-    background-position: 100% 0;
+    opacity: 0;
+    transform: translateY(4px);
   }
-  to {
-    background-position: -100% 0;
-  }
+}
+
+.rise {
+  animation: rise 180ms ease-out both;
 }
 
 /* Short transitions, and none at all for people who asked for less motion. */

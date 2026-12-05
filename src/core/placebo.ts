@@ -24,6 +24,22 @@ export interface PlaceboResult {
   pValue: number;
   runs: number;
   trades: number;
+  /**
+   * Only with `record`: each run's growth of $1 over the window, sampled every `every` bars
+   * (the last bar always included), marked to market at the close while a trade is open.
+   */
+  paths?: Float32Array[];
+  /** Only with `record`: bar offsets of the sampled points, from the start of the window. */
+  pathIndex?: number[];
+  /** Only with `record`: the first few runs' trades as [entry offset from the window start, bars held]. */
+  runTrades?: [number, number][][];
+}
+
+export interface RecordOptions {
+  /** Sample every this many bars. Defaults to a step that keeps about 400 points per run. */
+  every?: number;
+  /** How many runs keep their list of trades (for drawing them). Defaults to 3. */
+  trades?: number;
 }
 
 function rng(seed: number) {
@@ -43,7 +59,7 @@ function rng(seed: number) {
  * numbers: when the symbols share a calendar and trade about as often, their placebo trades
  * then fall at about the same dates, as the real strategy's trades on correlated markets do.
  */
-export function placeboTest(bars: Bars, result: BacktestResult, strategy: Strategy, opts: { runs?: number; seed?: number; perRunSeed?: boolean } = {}): PlaceboResult | null {
+export function placeboTest(bars: Bars, result: BacktestResult, strategy: Strategy, opts: { runs?: number; seed?: number; perRunSeed?: boolean; record?: RecordOptions } = {}): PlaceboResult | null {
   const trades = result.trades;
   const n = trades.length;
   if (n === 0) return null;
@@ -72,6 +88,28 @@ export function placeboTest(bars: Bars, result: BacktestResult, strategy: Strate
 
   const actual = trades.reduce((eq, t) => eq * (1 + size * t.returnPct), 1) - 1;
   const samples: number[] = [];
+
+  // Recording draws nothing from the random sequence, so the samples are the same with or without it.
+  const rec = opts.record;
+  const span = end - start;
+  const every = rec ? Math.max(1, Math.floor(rec.every ?? Math.ceil(span / 400))) : 1;
+  const pathIndex: number[] = [];
+  if (rec) {
+    for (let k = 0; k < span; k += every) pathIndex.push(k);
+    if (pathIndex[pathIndex.length - 1] !== span - 1) pathIndex.push(span - 1);
+  }
+  const paths: Float32Array[] = [];
+  const runTrades: [number, number][][] = [];
+  const keepTrades = rec ? Math.max(0, rec.trades ?? 3) : 0;
+  const daily = rec ? new Float64Array(span) : null;
+  /** Value of the account at the close of bar k while a trade entered at e is open. */
+  const markToMarket = (eq: number, e: number, k: number) => {
+    const entry = bars.o[e];
+    const px = bars.c[k];
+    const buy = dir === 1 ? entry * (1 + cost) : 0;
+    const r = dir === 1 ? px / buy - 1 : (entry * (1 - cost) - px) / entry;
+    return eq * (1 + size * r);
+  };
   const order = durations.slice();
   const cuts = new Array<number>(n);
   for (let r = 0; r < runs; r++) {
@@ -87,16 +125,37 @@ export function placeboTest(bars: Bars, result: BacktestResult, strategy: Strate
     let pos = start;
     let prevCut = 0;
     let eq = 1;
+    let filled = start;
+    const kept: [number, number][] | null = r < keepTrades ? [] : null;
     for (let i = 0; i < n; i++) {
       pos += cuts[i] - prevCut;
       prevCut = cuts[i];
-      eq *= 1 + size * tradeReturn(pos, order[i]);
-      pos += order[i] + 1;
+      const dur = order[i];
+      if (daily) {
+        for (let k = filled; k < pos; k++) daily[k - start] = eq;
+        for (let k = pos; k < pos + dur; k++) daily[k - start] = markToMarket(eq, pos, k);
+      }
+      kept?.push([pos - start, dur]);
+      eq *= 1 + size * tradeReturn(pos, dur);
+      if (daily) {
+        daily[pos + dur - start] = eq;
+        filled = pos + dur + 1;
+      }
+      pos += dur + 1;
     }
     samples.push(eq - 1);
+    if (daily) {
+      for (let k = filled; k < end; k++) daily[k - start] = eq;
+      const p = new Float32Array(pathIndex.length);
+      for (let j = 0; j < pathIndex.length; j++) p[j] = daily[pathIndex[j]];
+      paths.push(p);
+    }
+    if (kept) runTrades.push(kept);
   }
   const atLeast = samples.filter((s) => s >= actual).length;
-  return { actual, samples, beat: samples.filter((s) => s < actual).length / runs, pValue: (atLeast + 1) / (runs + 1), runs, trades: n };
+  const out: PlaceboResult = { actual, samples, beat: samples.filter((s) => s < actual).length / runs, pValue: (atLeast + 1) / (runs + 1), runs, trades: n };
+  if (rec) Object.assign(out, { paths, pathIndex, runTrades });
+  return out;
 }
 
 /** Equal-width histogram of placebo returns for display. */
