@@ -8,6 +8,8 @@
  *    a stop fills at the open. If stop and target hit the same bar, the stop wins
  *    (conservative).
  *  - A position still open at the end is closed at the final close and flagged.
+ *  - A short whose losses use up all the equity is closed at that day's close (a margin call),
+ *    and an account with nothing left opens no further trades.
  */
 import type { OHLCV } from './indicators';
 import { evalGroup, SeriesCache, type Strategy } from './strategy';
@@ -16,7 +18,7 @@ export interface Bars extends OHLCV {
   d: number[];
 }
 
-export type ExitReason = 'signal' | 'stop' | 'target' | 'trailing' | 'time' | 'end';
+export type ExitReason = 'signal' | 'stop' | 'target' | 'trailing' | 'time' | 'end' | 'ruin';
 
 export interface Trade {
   side: 'long' | 'short';
@@ -103,6 +105,11 @@ export function runBacktest(bars: Bars, strategy: Strategy, opts: RunOptions = {
     const fee = q * px * comm;
     const proceeds = gross - fee;
     cash += proceeds;
+    // The exit itself is part of the excursion: a trade stopped out at -8% went at least that far
+    // against us, even if no earlier bar's low did. (The final close is passed pre-grossed for slippage.)
+    const mkt = reason === 'end' ? px : rawPrice;
+    worst = dir === 1 ? Math.min(worst, mkt) : Math.max(worst, mkt);
+    extreme = dir === 1 ? Math.max(extreme, mkt) : Math.min(extreme, mkt);
     trades.push({
       side: strategy.side,
       entryIndex,
@@ -132,7 +139,8 @@ export function runBacktest(bars: Bars, strategy: Strategy, opts: RunOptions = {
   for (let t = start; t < end; t++) {
     // 1) fill orders generated at the previous close
     if (pending === 'exit' && qty !== 0) close(t, bars.o[t], exitReasonPending);
-    if (pending === 'enter' && qty === 0) open(t);
+    // An account with nothing left (a short can lose more than it put up) cannot open a trade.
+    if (pending === 'enter' && qty === 0 && cash > 0) open(t);
     pending = null;
 
     // 2) intrabar risk management
@@ -175,9 +183,15 @@ export function runBacktest(bars: Bars, strategy: Strategy, opts: RunOptions = {
           pending = 'exit';
           exitReasonPending = 'signal';
         }
-      } else if (evalGroup(cache, strategy.entry, t)) {
+      } else if (cash > 0 && evalGroup(cache, strategy.entry, t)) {
         pending = 'enter';
       }
+    }
+
+    // A short that has lost all the capital is closed at the close, as a broker's margin call would.
+    if (qty !== 0 && markToMarket(t) <= 0) {
+      close(t, bars.c[t], 'ruin');
+      pending = null;
     }
 
     equity.push(markToMarket(t));

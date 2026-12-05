@@ -175,8 +175,12 @@ export function bollinger(c: number[], period = 20, mult = 2) {
   };
 }
 
+/**
+ * True range. The first bar has no previous close, so it has no true range (NaN), as in Wilder's
+ * worksheets and TA-Lib; ATR, ATR %, Keltner and Supertrend therefore start one bar after it.
+ */
 export function trueRange(b: OHLCV): number[] {
-  return b.c.map((_, i) => (i === 0 ? b.h[0] - b.l[0] : Math.max(b.h[i] - b.l[i], Math.abs(b.h[i] - b.c[i - 1]), Math.abs(b.l[i] - b.c[i - 1]))));
+  return b.c.map((_, i) => (i === 0 ? NaN : Math.max(b.h[i] - b.l[i], Math.abs(b.h[i] - b.c[i - 1]), Math.abs(b.l[i] - b.c[i - 1]))));
 }
 
 export const atr = (b: OHLCV, period = 14) => rma(trueRange(b), period);
@@ -200,7 +204,6 @@ export function adx(b: OHLCV, period = 14) {
     minusDM[i] = down > up && down > 0 ? down : 0;
   }
   const tr = trueRange(b);
-  tr[0] = NaN;
   const atrS = rma(tr, period);
   const pS = rma(plusDM, period);
   const mS = rma(minusDM, period);
@@ -227,8 +230,10 @@ export function cci(b: OHLCV, period = 20): number[] {
   return out;
 }
 
+/** On-balance volume, starting from the first bar's volume as TA-Lib and the `ta` package do. */
 export function obv(b: OHLCV): number[] {
   const out = new Array<number>(b.c.length).fill(0);
+  if (b.c.length) out[0] = b.v[0];
   for (let i = 1; i < b.c.length; i++) out[i] = out[i - 1] + (b.c[i] > b.c[i - 1] ? b.v[i] : b.c[i] < b.c[i - 1] ? -b.v[i] : 0);
   return out;
 }
@@ -288,8 +293,12 @@ export function mfi(b: OHLCV, period = 14): number[] {
     let neg = 0;
     for (let j = i - period + 1; j <= i; j++) {
       const flow = tp[j] * b.v[j];
-      if (tp[j] > tp[j - 1]) pos += flow;
-      else if (tp[j] < tp[j - 1]) neg += flow;
+      // Two days with the same high, low and close can give typical prices that differ in the
+      // last binary digit, depending on summation order. Such a day is unchanged, not up or down.
+      const change = tp[j] - tp[j - 1];
+      if (Math.abs(change) <= 1e-12 * Math.abs(tp[j - 1])) continue;
+      if (change > 0) pos += flow;
+      else neg += flow;
     }
     out[i] = neg === 0 ? 100 : 100 - 100 / (1 + pos / neg);
   }
@@ -320,40 +329,60 @@ export function supertrend(b: OHLCV, period = 10, mult = 3) {
   return { value: line, direction: dir };
 }
 
+/**
+ * Parabolic SAR, following Wilder's rules as implemented by TA-Lib: the first direction comes
+ * from the first two bars' directional movement, the value for a bar is the stop computed from
+ * the bars before it, a touch counts as a penetration, and a reversal places the new stop at
+ * the prior trend's extreme but never inside the current or previous bar's range.
+ */
 export function psar(b: OHLCV, step = 0.02, max = 0.2): number[] {
   const n = b.c.length;
   const out = nan(n);
   if (n < 2) return out;
-  let long = b.c[1] >= b.c[0];
+  const up = b.h[1] - b.h[0];
+  const down = b.l[0] - b.l[1];
+  let long = !(down > 0 && down > up);
   let sar = long ? b.l[0] : b.h[0];
   let ep = long ? b.h[1] : b.l[1];
   let af = step;
+  let newHigh = b.h[1];
+  let newLow = b.l[1];
   for (let i = 1; i < n; i++) {
-    sar = sar + af * (ep - sar);
+    const prevHigh = newHigh;
+    const prevLow = newLow;
+    newHigh = b.h[i];
+    newLow = b.l[i];
     if (long) {
-      sar = Math.min(sar, b.l[i - 1], i > 1 ? b.l[i - 2] : b.l[i - 1]);
-      if (b.l[i] < sar) {
+      if (newLow <= sar) {
         long = false;
-        sar = ep;
-        ep = b.l[i];
+        sar = Math.max(ep, prevHigh, newHigh);
+        out[i] = sar;
         af = step;
-      } else if (b.h[i] > ep) {
-        ep = b.h[i];
-        af = Math.min(af + step, max);
+        ep = newLow;
+        sar = Math.max(sar + af * (ep - sar), prevHigh, newHigh);
+      } else {
+        out[i] = sar;
+        if (newHigh > ep) {
+          ep = newHigh;
+          af = Math.min(af + step, max);
+        }
+        sar = Math.min(sar + af * (ep - sar), prevLow, newLow);
       }
+    } else if (newHigh >= sar) {
+      long = true;
+      sar = Math.min(ep, prevLow, newLow);
+      out[i] = sar;
+      af = step;
+      ep = newHigh;
+      sar = Math.min(sar + af * (ep - sar), prevLow, newLow);
     } else {
-      sar = Math.max(sar, b.h[i - 1], i > 1 ? b.h[i - 2] : b.h[i - 1]);
-      if (b.h[i] > sar) {
-        long = true;
-        sar = ep;
-        ep = b.h[i];
-        af = step;
-      } else if (b.l[i] < ep) {
-        ep = b.l[i];
+      out[i] = sar;
+      if (newLow < ep) {
+        ep = newLow;
         af = Math.min(af + step, max);
       }
+      sar = Math.max(sar + af * (ep - sar), prevHigh, newHigh);
     }
-    out[i] = sar;
   }
   return out;
 }

@@ -1,4 +1,5 @@
 import type { BacktestResult, Trade } from './engine';
+import { mean, sd, studentTSf } from './stats';
 
 export interface Stats {
   totalReturn: number;
@@ -23,35 +24,41 @@ export interface Stats {
   buyHoldReturn: number;
   buyHoldCagr: number;
   buyHoldMaxDrawdown: number;
-  /** Probability that a strategy with zero edge produces this mean trade return (one-sided t-test). */
+  /** One-sided Student t-test that the mean trade return is above zero. */
   pValue: number;
+  /**
+   * One-sided Student t-test that trades beat holding the market for the same number of days:
+   * each trade's return minus the window's average daily move compounded over its holding period
+   * (with the trade's sign). In a rising market random entries make money on average, so pValue
+   * alone fired on 14 to 17% of strategies with no timing skill; this version does not (VALIDATION.md).
+   */
+  excessPValue: number;
 }
 
 export function drawdownSeries(eq: number[]): number[] {
   let peak = -Infinity;
   return eq.map((v) => {
     peak = Math.max(peak, v);
-    return v / peak - 1;
+    return Math.max(v / peak - 1, -1);
   });
 }
 
-const mean = (x: number[]) => (x.length ? x.reduce((a, b) => a + b, 0) / x.length : 0);
-const sd = (x: number[]) => {
-  if (x.length < 2) return 0;
-  const m = mean(x);
-  return Math.sqrt(x.reduce((a, b) => a + (b - m) ** 2, 0) / (x.length - 1));
-};
-
-/** Standard normal CDF (Abramowitz-Stegun 7.1.26). */
-function normCdf(z: number) {
-  const t = 1 / (1 + 0.3275911 * Math.abs(z) / Math.SQRT2);
-  const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-(z * z) / 2);
-  return z >= 0 ? (1 + y) / 2 : (1 - y) / 2;
+/**
+ * Trading days per year for annualizing: 252 for markets that close at weekends, 365 for ones
+ * that trade every day, such as crypto. Annualizing a 7-day market with 252 understated its
+ * volatility and Sharpe ratio by a factor of about 1.2.
+ */
+export function barsPerYearOf(days: number[], start = 0, end = days.length): number {
+  const n = end - start;
+  if (n < 30) return 252;
+  const years = (days[end - 1] - days[start]) / 365.25;
+  return years > 0 && (n - 1) / years > 300 ? 365 : 252;
 }
 
-export function computeStats(r: BacktestResult, days: number[], barsPerYear = 252): Stats {
+export function computeStats(r: BacktestResult, days: number[], barsPerYear = barsPerYearOf(days, r.start, r.end)): Stats {
   const eq = r.equity;
-  const rets = eq.slice(1).map((v, i) => v / eq[i] - 1);
+  // After a total loss there is no capital left to earn a return on.
+  const rets = eq.slice(1).map((v, i) => (eq[i] > 0 ? Math.max(v / eq[i] - 1, -1) : 0));
   const span = Math.max((days[r.end - 1] - days[r.start]) / 365.25, 1 / 365.25);
   const totalReturn = eq[eq.length - 1] / eq[0] - 1;
   const cagr = Math.pow(Math.max(1 + totalReturn, 1e-12), 1 / span) - 1;
@@ -75,6 +82,10 @@ export function computeStats(r: BacktestResult, days: number[], barsPerYear = 25
   const avgWin = wins.length ? mean(wins.map((t) => t.returnPct)) : 0;
   const avgLoss = losses.length ? mean(losses.map((t) => t.returnPct)) : 0;
   const tStat = tr.length > 1 && sd(tr) > 0 ? mean(tr) / (sd(tr) / Math.sqrt(tr.length)) : 0;
+  const dir = r.trades[0]?.side === 'short' ? -1 : 1;
+  const perBar = bh.length > 1 ? Math.pow(bh[bh.length - 1] / bh[0], 1 / (bh.length - 1)) - 1 : 0;
+  const ex = r.trades.map((t) => t.returnPct - dir * (Math.pow(1 + perBar, t.bars) - 1));
+  const exT = ex.length > 1 && sd(ex) > 0 ? mean(ex) / (sd(ex) / Math.sqrt(ex.length)) : 0;
 
   return {
     totalReturn,
@@ -99,7 +110,10 @@ export function computeStats(r: BacktestResult, days: number[], barsPerYear = 25
     buyHoldReturn: bhRet,
     buyHoldCagr: Math.pow(1 + bhRet, 1 / span) - 1,
     buyHoldMaxDrawdown: Math.min(0, ...drawdownSeries(bh)),
-    pValue: tr.length > 1 ? 1 - normCdf(tStat) : 1,
+    // Student's t with n - 1 degrees of freedom: the normal curve understates the tails when
+    // there are few trades, which made small samples look more significant than they are.
+    pValue: tr.length > 1 ? studentTSf(tStat, tr.length - 1) : 1,
+    excessPValue: ex.length > 1 ? studentTSf(exT, ex.length - 1) : 1,
   };
 }
 

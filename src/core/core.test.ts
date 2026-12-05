@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { adx, atr, bollinger, cci, donchian, ema, INDICATORS, macd, obv, rsi, sma, stochastic, supertrend, wma, zscore } from './indicators';
+import { adx, atr, bollinger, cci, donchian, ema, INDICATORS, macd, mfi, obv, psar, rsi, sma, stochastic, supertrend, wma, zscore } from './indicators';
 import { runBacktest, type Bars } from './engine';
-import { computeStats, drawdownSeries } from './metrics';
-import { SeriesCache, TEMPLATES, evalCondition, tunableParams, type Strategy } from './strategy';
+import { barsPerYearOf, computeStats, drawdownSeries } from './metrics';
+import { SeriesCache, TEMPLATES, compareValues, evalCondition, tunableParams, type Strategy } from './strategy';
 import { axisValues, optimize } from './optimize';
 import { histogram, placeboTest } from './placebo';
 
@@ -77,7 +77,8 @@ describe('indicators', () => {
     const a = adx(b);
     expect(Number.isFinite(a.adx[299])).toBe(true);
     expect(Number.isFinite(cci(b)[299])).toBe(true);
-    expect(obv(b)[1]).toBe(b.c[1] > b.c[0] ? 1000 : -1000);
+    expect(obv(b)[0]).toBe(1000);
+    expect(obv(b)[1]).toBe(b.c[1] > b.c[0] ? 2000 : 0);
     expect([1, -1]).toContain(supertrend(b).direction[299]);
     expect(Number.isFinite(zscore(b.c)[299])).toBe(true);
   });
@@ -245,5 +246,86 @@ describe('placebo test', () => {
     const h = histogram([0, 0.1, 0.2, 0.2, 0.5], 5, 0.7);
     expect(h.reduce((s, b) => s + b.count, 0)).toBe(5);
     expect(h[h.length - 1].hi).toBeCloseTo(0.7);
+  });
+});
+
+describe('fixes found by the reference check', () => {
+  const bars = (o: number[], h: number[], l: number[], c: number[], v = c.map(() => 1000)): Bars => ({ d: c.map((_, i) => 15000 + i), o, h, l, c, v });
+
+  it('rule comparisons treat values equal to ten digits as equal', () => {
+    expect(compareValues(5.75, 5.749999999999995)).toBe(0);
+    expect(compareValues(5.75, 5.7499)).toBe(1);
+    expect(compareValues(-1, 1)).toBe(-1);
+  });
+
+  it('true range needs a previous close, so ATR starts one bar later', () => {
+    const b = makeBars(sine(40));
+    expect(Number.isNaN(atr(b, 5)[4])).toBe(true);
+    expect(Number.isFinite(atr(b, 5)[5])).toBe(true);
+  });
+
+  it('MFI ignores typical-price differences that are only rounding', () => {
+    // the last two days have the same typical price in exact arithmetic but not in binary
+    const h = [75.5087, 75.5647, 75.7141, 75.6487, 75.8075, 75.8355];
+    const l = [75.3126, 75.4247, 75.5367, 75.5647, 75.6861, 75.7141];
+    const c = [75.4153, 75.4714, 75.6581, 75.5834, 75.7981, 75.7421];
+    const v = [36704500, 38106100, 34221500, 25702800, 27248800, 33075600];
+    const tp = h.map((x, i) => (x + l[i] + c[i]) / 3);
+    expect(tp[5]).not.toBe(tp[4]);
+    const m = mfi(bars(c, h, l, c, v), 5)[5];
+    // up days 1, 2 and 4; day 3 down; day 5 unchanged
+    const flow = (i: number) => tp[i] * v[i];
+    close(m, 100 - 100 / (1 + (flow(1) + flow(2) + flow(4)) / flow(3)), 1e-9);
+  });
+
+  it('parabolic SAR never reverses into the bar that triggered it', () => {
+    const c = Array.from({ length: 60 }, (_, i) => (i < 40 ? 100 + i : 140 - 6 * (i - 40)));
+    const h = c.map((x, i) => x + (i === 40 ? 8 : 1));
+    const l = c.map((x) => x - 1);
+    const sar = psar(bars(c, h, l, c), 0.02, 0.2);
+    const flip = sar.findIndex((s, i) => i > 1 && s > c[i] && sar[i - 1] < c[i - 1]);
+    expect(flip).toBeGreaterThan(0);
+    expect(sar[flip]).toBeGreaterThanOrEqual(Math.max(h[flip], h[flip - 1]));
+  });
+
+  it('OBV starts from the first day’s volume', () => {
+    const b = makeBars([10, 11, 10.5]);
+    expect(obv(b)).toEqual([1000, 2000, 1000]);
+  });
+
+  it('a short that loses everything is closed and the account stops trading', () => {
+    const c = Array.from({ length: 80 }, (_, i) => 100 * Math.pow(1.04, i));
+    const b = makeBars(c);
+    const s: Strategy = { ...TEMPLATES[0].strategy, side: 'short', entry: { logic: 'all', rules: [{ left: { type: 'price', field: 'close' }, op: 'gt', right: { type: 'number', value: 0 } }] }, exit: { logic: 'any', rules: [] } };
+    const r = runBacktest(b, s);
+    expect(r.trades.length).toBe(1);
+    expect(r.trades[0].reason).toBe('ruin');
+    const st = computeStats(r, b.d);
+    expect(st.maxDrawdown).toBeGreaterThanOrEqual(-1);
+    expect(Number.isFinite(st.volatility)).toBe(true);
+  });
+
+  it('a stopped-out trade went at least as far against it as its exit', () => {
+    const c = [100, 100, 100, 100, 95, 90, 90, 90];
+    const b = bars(c, c, c.map((x) => x * 0.995), c);
+    const s: Strategy = { ...TEMPLATES[0].strategy, entry: { logic: 'all', rules: [{ left: { type: 'price', field: 'close' }, op: 'gt', right: { type: 'number', value: 0 } }] }, exit: { logic: 'any', rules: [] }, risk: { stopLossPct: 3, takeProfitPct: null, trailingStopPct: null, maxBars: null } };
+    const t = runBacktest(b, s).trades[0];
+    expect(t.reason).toBe('stop');
+    // the excursion uses the market price at the exit, before the exit's slippage
+    const market = t.exitPrice / (1 - s.costs.slippageBps / 10_000);
+    close(t.mae, market / t.entryPrice - 1, 1e-12);
+    expect(t.mae).toBeLessThan(-0.03);
+  });
+
+  it('crypto is annualized with 365 days', () => {
+    expect(barsPerYearOf(Array.from({ length: 800 }, (_, i) => 15000 + i))).toBe(365);
+    expect(barsPerYearOf(Array.from({ length: 800 }, (_, i) => 15000 + i + 2 * Math.floor(i / 5)))).toBe(252);
+  });
+
+  it('the t-test uses Student t: two trades of +1% and +3% are not significant', () => {
+    const r = runBacktest(makeBars(sine(50)), TEMPLATES[0].strategy);
+    const st = computeStats({ ...r, trades: [{ ...(r.trades[0] ?? ({} as never)), returnPct: 0.01, pnl: 1, bars: 1 }, { ...(r.trades[0] ?? ({} as never)), returnPct: 0.03, pnl: 3, bars: 1 }] }, makeBars(sine(50)).d);
+    // t = 2 with 1 degree of freedom: p = 0.1476 (the normal curve would say 0.023)
+    close(st.pValue, 0.14758361765043326, 1e-6);
   });
 });
