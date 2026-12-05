@@ -28,7 +28,6 @@ function devApi(): Plugin {
 export default defineConfig({
   plugins: [react(), tailwindcss(), devApi()],
   build: {
-    chunkSizeWarningLimit: 1000,
     // Three pages: the landing at /, the backtester at /app/ and the validation report at
     // /validation/. Directory index files resolve on Vercel and Cloudflare Pages without rewrites.
     rollupOptions: {

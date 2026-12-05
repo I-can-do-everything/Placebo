@@ -15,7 +15,10 @@
     "allowImportingTsExtensions": true,
     "esModuleInterop": true,
     "resolveJsonModule": true,
-    "types": ["node"]
+    "types": ["node"],
+    // Vercel compiles the functions with a temporary tsconfig in /tmp that extends this one, so the
+    // type roots must be anchored here or TypeScript 7 looks for @types/node next to that temporary file.
+    "typeRoots": ["./node_modules/@types"]
   },
   "include": ["src", "server", "api", "functions", "scripts", "vite.config.ts"]
 }
