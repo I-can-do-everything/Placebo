@@ -41,6 +41,8 @@ export const DIALECT_LABEL: Record<Dialect, string> = {
 export interface ParsedCsv extends SymbolBars {
   dialect: Dialect;
   interval: string;
+  /** Sentences about rows skipped or choices made while reading, fit for the upload message. */
+  notes: string[];
 }
 
 /** Earliest and latest times accepted from a file, as days since 1970-01-01. */
@@ -50,6 +52,10 @@ const maxDay = () => Math.floor(Date.now() / 86_400_000) + 366;
 const MAX_SPAN_YEARS = 150;
 
 const MIN = 60_000;
+/** No price above this is believed: charts cannot draw beyond about 9e13, and no listed asset is near it. */
+const MAX_PRICE = 1e12;
+/** An open, high or low further than this factor from its own close is a broken cell, not a price. */
+const MAX_BAR_RATIO = 100;
 
 /** Split one line, honouring double quotes around cells that contain the delimiter. */
 export function splitLine(line: string, delim: string): string[] {
@@ -134,16 +140,62 @@ export function parseDateCell(raw: string, dayFirst = false): number {
   return Number.isFinite(ms) ? Math.round(ms / MIN) : NaN;
 }
 
-/** A number cell. In a semicolon file a comma is the decimal mark and dots group thousands. */
+const cleanCell = (raw: string) => raw.replace(/[$€£\s"']/g, '');
+
+/**
+ * A number cell. With `decimalComma` the comma is the decimal mark and dots group thousands
+ * (1.234,56); otherwise the dot is the decimal mark and commas group thousands (1,234.56).
+ */
 function numberCell(raw: string | undefined, decimalComma: boolean): number {
   if (raw == null) return NaN;
-  let t = raw.replace(/[$€£\s"]/g, '');
+  let t = cleanCell(raw);
   if (!t || /^(null|nan|n\/a|-)$/i.test(t)) return NaN;
-  t = decimalComma && t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '');
-  const m = t.match(/^(-?[\d.]+(?:e[+-]?\d+)?)([KMB])?$/i);
+  t = decimalComma ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '');
+  const m = t.match(/^(-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)([KMB])?$/i);
   if (!m) return NaN;
   const scale = { K: 1e3, M: 1e6, B: 1e9 }[(m[2] ?? '').toUpperCase() as 'K'] ?? 1;
   return parseFloat(m[1]) * scale;
+}
+
+/**
+ * Which decimal mark a file's price cells use, decided once for the whole file. A cell such as
+ * 1,234.56 or 12.5 can only be a decimal point; 1.234,56 or 12,5 can only be a decimal comma; 1,234
+ * and 1.234 could be either and settle nothing. A file that holds both kinds is refused rather than
+ * guessed, because reading it either way would silently corrupt some of its prices.
+ */
+export function decimalMark(cells: Iterable<string>, delim: string): 'comma' | 'point' {
+  let point = 0;
+  let comma = 0;
+  let groupedComma = false;
+  let pointExample = '';
+  let commaExample = '';
+  for (const raw of cells) {
+    const t = cleanCell(raw).replace(/[KMB]$/i, '');
+    if (!/^-?[\d.,]*\d[\d.,]*$/.test(t)) continue;
+    const lastDot = t.lastIndexOf('.');
+    const lastComma = t.lastIndexOf(',');
+    let kind: 'point' | 'comma' | null = null;
+    if (lastDot >= 0 && lastComma >= 0) kind = lastDot > lastComma ? 'point' : 'comma';
+    else if (lastComma >= 0) {
+      if (/^-?\d{1,3}(,\d{3})+$/.test(t)) groupedComma = true;
+      else kind = 'comma';
+    } else if (lastDot >= 0 && !/^-?\d{1,3}(\.\d{3})+$/.test(t)) kind = 'point';
+    if (kind === 'point') {
+      point++;
+      pointExample ||= raw.trim();
+    } else if (kind === 'comma') {
+      comma++;
+      commaExample ||= raw.trim();
+    }
+  }
+  if (point && comma)
+    throw new Error(
+      `The file writes some prices with a decimal point (${pointExample}) and others with a decimal comma (${commaExample}), so it cannot be read safely. Export it again with one number format`,
+    );
+  if (comma) return 'comma';
+  if (point) return 'point';
+  // Only cells like 1,234 or 1.234: a comma in a semicolon file is a decimal comma, as before.
+  return groupedComma && delim === ';' ? 'comma' : 'point';
 }
 
 const norm = (h: string) =>
@@ -218,6 +270,43 @@ function headerlessLayout(first: string[]): Layout | null {
 }
 
 /**
+ * Day/month order for a file's slash or dash dates, settled once from the file's own dates. A first
+ * part above 12 means day first and a second part above 12 means month first. When every date
+ * fits both, as in a monthly file dated on the 1st (01/02/2020), both readings are tried and the
+ * one that gives the more evenly spaced bars wins: read the wrong way, such a file turns into a
+ * run of twelve consecutive days each January.
+ */
+export function dayFirstOrder(cells: string[]): { dayFirst: boolean; ambiguous: boolean } {
+  let firstBig = false;
+  let secondBig = false;
+  let any = false;
+  for (const c of cells) {
+    const m = c.trim().replace(/^"|"$/g, '').match(/^(\d{1,2})[/-](\d{1,2})[/-]\d{4}/);
+    if (!m) continue;
+    any = true;
+    if (+m[1] > 12) firstBig = true;
+    if (+m[2] > 12) secondBig = true;
+  }
+  if (!any || firstBig || secondBig) return { dayFirst: firstBig, ambiguous: false };
+  const md = spacingScore(cells.map((c) => parseDateCell(c, false)));
+  const dm = spacingScore(cells.map((c) => parseDateCell(c, true)));
+  if (Math.abs(md - dm) < 1e-9) return { dayFirst: false, ambiguous: false };
+  return { dayFirst: dm < md, ambiguous: true };
+}
+
+/** How unevenly spaced a set of times is: the mean distance of each gap from the typical gap, in log terms. Repeats count heavily. */
+function spacingScore(times: number[]): number {
+  const t = times.filter(Number.isFinite).sort((a, b) => a - b);
+  if (t.length < 3) return Infinity;
+  const gaps: number[] = [];
+  for (let i = 1; i < t.length; i++) gaps.push(t[i] - t[i - 1]);
+  const pos = gaps.filter((g) => g > 0).sort((a, b) => a - b);
+  if (!pos.length) return Infinity;
+  const med = pos[Math.floor(pos.length / 2)];
+  return gaps.reduce((s, g) => s + (g > 0 ? Math.abs(Math.log(g / med)) : 5), 0) / gaps.length;
+}
+
+/**
  * Parse a price file into bars. `name` is the short label shown for the upload. The bar size is
  * found from the times themselves, so daily, weekly and intraday files all work.
  */
@@ -235,20 +324,31 @@ export function parseOhlcvCsv(text: string, name: string, fileName = `${name}.cs
   const body = (layout.header ? lines.slice(1) : lines).map((l) => splitLine(l, delim));
   if (layout.tickVolume != null && layout.tickVolume >= 0 && layout.volume !== layout.tickVolume && body.every((r) => !(numberCell(r[layout.volume], false) > 0)))
     layout.volume = layout.tickVolume;
-  const decimalComma = delim === ';' || (delim === '\t' && body.slice(0, 20).some((r) => /^\d+,\d+$/.test(r[layout.close] ?? '')));
+  const priceCols = [layout.open, layout.high, layout.low, layout.close, layout.adj].filter((i) => i >= 0);
+  const decimalComma = decimalMark(
+    (function* () {
+      for (const r of body) for (const i of priceCols) if (r[i] != null) yield r[i];
+    })(),
+    delim,
+  ) === 'comma';
+  const dialect: Dialect = layout.dialect === 'european' && !decimalComma ? 'generic' : layout.dialect;
+  const notes: string[] = [];
 
-  // Settle day/month order once for the whole file: any first part above 12 means day first.
-  const dayFirst = body.some((r) => {
-    const m = (r[layout.date] ?? '').match(/^(\d{1,2})[/-](\d{1,2})[/-]\d{4}/);
-    return !!m && +m[1] > 12;
-  });
+  const dayFirst = dayFirstOrder(body.map((r) => r[layout.date] ?? ''));
+  if (dayFirst.ambiguous)
+    notes.push(
+      `Every date in the file could be read as day/month or as month/day. Placebo read them as ${dayFirst.dayFirst ? 'day/month' : 'month/day'}, which gives the more evenly spaced bars; check the dates below against the file`,
+    );
 
   const lo = MIN_DAY;
   const hiDay = maxDay();
   let outOfRange = 0;
+  let implausible = 0;
+  let negativeVolume = 0;
+  const implausibleRows: string[] = [];
   const rows: number[][] = [];
   for (const cells of body) {
-    let minutes = parseDateCell(cells[layout.date] ?? '', dayFirst);
+    let minutes = parseDateCell(cells[layout.date] ?? '', dayFirst.dayFirst);
     if (layout.time >= 0 && Number.isFinite(minutes)) minutes += clockMinutes(cells[layout.time] ?? '');
     const num = (i: number) => (i < 0 ? NaN : numberCell(cells[i], decimalComma));
     const c = num(layout.close);
@@ -261,15 +361,29 @@ export function parseOhlcvCsv(text: string, name: string, fileName = `${name}.cs
     const adj = num(layout.adj);
     const k = layout.adj >= 0 && Number.isFinite(adj) && adj > 0 ? adj / c : 1;
     const o = Number.isFinite(num(layout.open)) && num(layout.open) > 0 ? num(layout.open) : c;
-    const h = Number.isFinite(num(layout.high)) ? num(layout.high) : Math.max(o, c);
+    const h = Number.isFinite(num(layout.high)) && num(layout.high) > 0 ? num(layout.high) : Math.max(o, c);
     const l = Number.isFinite(num(layout.low)) && num(layout.low) > 0 ? num(layout.low) : Math.min(o, c);
     const v = num(layout.volume);
-    rows.push([minutes, o * k, Math.max(h, o, c) * k, Math.min(l, o, c) * k, c * k, Number.isFinite(v) ? v : 0]);
+    // One broken cell (a volume pasted into a price column, a price of 1e300) would otherwise wreck
+    // the chart and every statistic, so such rows are left out and counted.
+    const wild = (x: number) => x * k > MAX_PRICE || x > c * MAX_BAR_RATIO || x < c / MAX_BAR_RATIO;
+    if (c * k > MAX_PRICE || wild(o) || wild(h) || wild(l)) {
+      implausible++;
+      if (implausible <= 3) implausibleRows.push(String(cells[layout.date] ?? '').trim());
+      continue;
+    }
+    if (v < 0) negativeVolume++;
+    rows.push([minutes, o * k, Math.max(h, o, c) * k, Math.min(l, o, c) * k, c * k, Number.isFinite(v) && v > 0 ? v : 0]);
   }
+  if (implausible)
+    notes.push(
+      `${implausible === 1 ? 'One row was' : `${implausible} rows were`} left out because ${implausible === 1 ? 'its' : 'their'} open, high, low or close could not be a real price (${implausibleRows.join(', ')}${implausible > 3 ? ' and others' : ''})`,
+    );
+  if (negativeVolume) notes.push(`${negativeVolume === 1 ? 'One row had' : `${negativeVolume} rows had`} a negative volume, read as zero`);
   rows.sort((a, b) => a[0] - b[0]);
   const interval = detectInterval(rows.map((r) => r[0] / 1440));
   const intraday = isIntraday(interval);
-  const out: ParsedCsv = { symbol: name.toUpperCase(), name: fileName, uploaded: { fileName }, dialect: layout.dialect, interval, d: [], o: [], h: [], l: [], c: [], v: [] };
+  const out: ParsedCsv = { symbol: name.toUpperCase(), name: fileName, uploaded: { fileName }, dialect, interval, notes, d: [], o: [], h: [], l: [], c: [], v: [] };
   for (const r of rows) {
     // Daily and longer bars are dated by the day alone; a time of day in such a file is dropped.
     const d = intraday ? r[0] / 1440 : Math.floor(r[0] / 1440);
@@ -285,7 +399,9 @@ export function parseOhlcvCsv(text: string, name: string, fileName = `${name}.cs
     throw new Error(
       outOfRange
         ? `Not enough valid rows. ${outOfRange} ${outOfRange === 1 ? 'row was' : 'rows were'} dated before 1900 or more than a year from now and ${outOfRange === 1 ? 'was' : 'were'} skipped`
-        : 'Not enough valid rows',
+        : implausible
+          ? `Not enough valid rows. ${notes.find((n) => n.includes('could not be a real price'))}`
+          : 'Not enough valid rows',
     );
   if ((out.d[out.d.length - 1] - out.d[0]) / 365.25 > MAX_SPAN_YEARS) throw new Error(`The dates span more than ${MAX_SPAN_YEARS} years, which does not look like one price history`);
   return out;

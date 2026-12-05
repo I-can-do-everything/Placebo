@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseDateCell, parseOhlcvCsv, splitLine } from './csv';
+import { decimalMark, parseDateCell, parseOhlcvCsv, splitLine } from './csv';
 import { barTime } from '../core/timeframe';
 
 /** 40 bars of a gentle random walk, as [minutes since 1970, open, high, low, close, volume]. */
@@ -157,6 +157,63 @@ describe('CSV dialects', () => {
     const b = parseOhlcvCsv(['Date,Close', ...rows].join('\n'), 'D');
     expect(barTime(b.d[0])).toBe('2024-01-10');
     expect(b.d).toHaveLength(40);
+  });
+
+  it('reads a day-first monthly file dated on the 1st as months, not as January days', () => {
+    // 01/02/2020 is 1 February: no first part is above 12, so the order is settled by spacing.
+    const rows = Array.from({ length: 60 }, (_, i) => `01/${pad((i % 12) + 1)}/${2020 + Math.floor(i / 12)},${100 + i},${101 + i},${99 + i},${100.5 + i},1000`);
+    const b = parseOhlcvCsv(['Date,Open,High,Low,Close,Volume', ...rows].join('\n'), 'UK');
+    expect(b.interval).toBe('1mo');
+    expect(b.d).toHaveLength(60);
+    expect(barTime(b.d[1])).toBe('2020-02-01');
+    expect(barTime(b.d[59])).toBe('2024-12-01');
+    expect(b.notes.join(' ')).toMatch(/day\/month or as month\/day/);
+    // The same file written month-first still reads month-first.
+    const us = Array.from({ length: 60 }, (_, i) => `${pad((i % 12) + 1)}/01/${2020 + Math.floor(i / 12)},${100 + i}`);
+    const u = parseOhlcvCsv(['Date,Close', ...us].join('\n'), 'US');
+    expect(u.interval).toBe('1mo');
+    expect(barTime(u.d[1])).toBe('2020-02-01');
+  });
+
+  it('reads US number formats in a semicolon file and European ones in a comma file', () => {
+    // A semicolon file with 1,000.00 must not lose its thousands: the old rule turned it into 1.0.
+    const closes = Array.from({ length: 40 }, (_, i) => 980 + i);
+    const day = (i: number) => parts(Date.UTC(2024, 0, 2 + i) / 60000);
+    const us = closes.map((c, i) => `${day(i).y}-${day(i).m}-${day(i).d};${c.toLocaleString('en-US', { minimumFractionDigits: 2 })}`);
+    const a = parseOhlcvCsv(['Date;Close', ...us].join('\n'), 'US');
+    expect(a.c).toEqual(closes);
+    expect(a.dialect).toBe('generic');
+    const eu = closes.map((c, i) => `${day(i).d}.${day(i).m}.${day(i).y};${c.toLocaleString('de-DE', { minimumFractionDigits: 2 })}`);
+    const e = parseOhlcvCsv(['Datum;Schluss', ...eu].join('\n'), 'EU');
+    expect(e.c).toEqual(closes);
+    expect(e.dialect).toBe('european');
+  });
+
+  it('refuses a file that mixes decimal points and decimal commas', () => {
+    expect(decimalMark(['1,234.50', '12.5', '1.234'], ';')).toBe('point');
+    expect(decimalMark(['1.234,50', '12,5', '1,234'], ',')).toBe('comma');
+    expect(decimalMark(['1,234', '2,345'], ';')).toBe('comma');
+    expect(decimalMark(['1,234', '2,345'], ',')).toBe('point');
+    expect(() => decimalMark(['1,234.50', '1.234,50'], ';')).toThrow(/one number format/);
+  });
+
+  it('leaves out rows whose prices cannot be real and reads negative volume as zero', () => {
+    const rows = series(1440, '2024-01-02T00:00:00Z', 50).map(([t, o, h, l, c, v], i) => {
+      const p = parts(t);
+      return `${p.y}-${p.m}-${p.d},${i === 10 ? '1e300' : o},${i === 20 ? c * 1e6 : h},${l},${c},${i === 30 ? -500 : v}`;
+    });
+    const b = parseOhlcvCsv(['Date,Open,High,Low,Close,Volume', ...rows].join('\n'), 'X');
+    expect(b.d).toHaveLength(48);
+    expect(Math.max(...b.o, ...b.h)).toBeLessThan(1e4);
+    expect(b.v.every((v) => v >= 0)).toBe(true);
+    expect(b.notes.join(' ')).toMatch(/2 rows were left out/);
+    expect(b.notes.join(' ')).toMatch(/negative volume/);
+    // Missing highs written as 0 are still filled from the open and close, not treated as broken.
+    const zeros = series(1440).map(([t, o, , , c]) => {
+      const p = parts(t);
+      return `${p.y}-${p.m}-${p.d},${o},0,0,${c}`;
+    });
+    expect(parseOhlcvCsv(['Date,Open,High,Low,Close', ...zeros].join('\n'), 'Z').d).toHaveLength(40);
   });
 
   it('finds weekly and monthly files', () => {

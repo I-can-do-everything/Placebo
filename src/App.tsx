@@ -265,9 +265,9 @@ export default function App() {
       const look = longestLookback(strategy, b.interval);
       const u = unitOf(b.interval);
       setMessage({
-        tone: look && look.bars >= b.d.length ? 'warn' : 'good',
+        tone: (look && look.bars >= b.d.length) || b.notes.length ? 'warn' : 'good',
         title: `Loaded ${f.name}`,
-        text: `Read as ${DIALECT_LABEL[b.dialect]}: ${barCount(b.d.length, b.interval)} from ${barTime(b.d[0], b.interval)} to ${barTime(b.d[b.d.length - 1], b.interval)}. The file stays in this tab and is not part of the share link.${
+        text: `Read as ${DIALECT_LABEL[b.dialect]}: ${barCount(b.d.length, b.interval)} from ${barTime(b.d[0], b.interval)} to ${barTime(b.d[b.d.length - 1], b.interval)}.${b.notes.map((n) => ` ${n}.`).join('')} The file stays in this tab and is not part of the share link.${
           look && look.bars >= b.d.length ? ` The current rules need ${plural(look.bars, u.one, u.many)} of history for ${look.words}, so they cannot trigger on a file this short.` : ''
         }`,
       });
