@@ -10,7 +10,7 @@ import type { BreadthReply, BreadthRequest } from '../workers/breadth.worker';
 import summary from '../validation/results/summary.json';
 import { MIN_TRADES_TO_JUDGE, PLACEBO_RUNS } from './PlaceboTest';
 import { VALIDATION_URL } from './Reliability';
-import { Block, Button, Field, Notice, Progress, TableCaption, selectCls, inputCls } from './ui';
+import { Block, Button, Field, Notice, Progress, TableCaption, ScrollTable, selectCls, inputCls } from './ui';
 
 /** Symbols loaded at once. Bundled ones come from this site; the rest are one request each to Yahoo. */
 const PARALLEL = 4;
@@ -241,9 +241,9 @@ function BreadthTable({ rows, failed, interval, onOpen, running }: { rows: Bread
     r.trades === 0 ? 'No trades' : r.trades < MIN_TRADES_TO_JUDGE ? 'Too few trades' : r.placeboP != null && r.placeboP < 0.05 ? 'Beat random entries' : 'No better than random';
   return (
     <Block title="Market by market" headingLevel={2}>
-      <div className="scroll-thin overflow-x-auto" tabIndex={0} role="region" aria-label="Table 5, breadth results, scrollable">
+      <ScrollTable n={5} label="Table 5, breadth results, scrollable" caption={<>Sorted by the placebo test, most convincing first. {running ? 'Rows appear as each market finishes.' : 'Select a ticker to open it in the backtester.'}</>}>
         <table className="table-rule dense min-w-[880px] whitespace-nowrap text-sm">
-          <TableCaption n={5}>Sorted by the placebo test, most convincing first. {running ? 'Rows appear as each market finishes.' : 'Select a ticker to open it in the backtester.'}</TableCaption>
+          <TableCaption n={5} sr>Sorted by the placebo test, most convincing first. {running ? 'Rows appear as each market finishes.' : 'Select a ticker to open it in the backtester.'}</TableCaption>
           <thead>
             <tr>
               {['Market', 'Years', 'Trades', 'Return', 'Buy and hold', 'Sharpe', 'Deepest fall', 'Beat placebos', 'Placebo p', 'Verdict'].map((h, i) => (
@@ -274,12 +274,13 @@ function BreadthTable({ rows, failed, interval, onOpen, running }: { rows: Bread
                   {r.beat == null ? (
                     '—'
                   ) : (
-                    <span className="inline-flex items-center justify-end gap-3">
-                      <span className="relative inline-block h-0.5 w-14 bg-rule-2" aria-hidden="true">
+                    <>
+                      {/* A fixed track and a fixed-width figure, so every bar starts at the same x and the number keeps the row's baseline. */}
+                      <span className="relative mr-3 inline-block h-0.5 w-14 bg-rule-2 align-middle" aria-hidden="true">
                         <span className="absolute -top-px left-0 h-1 bg-strat" style={{ width: `${Math.round(r.beat * 100)}%` }} />
                       </span>
-                      {pct(r.beat, 0)}
-                    </span>
+                      <span className="inline-block w-[4ch] text-right">{pct(r.beat, 0)}</span>
+                    </>
                   )}
                 </td>
                 <td className="text-right font-mono text-ink">{r.placeboP == null ? '—' : num(r.placeboP, 3)}</td>
@@ -305,7 +306,7 @@ function BreadthTable({ rows, failed, interval, onOpen, running }: { rows: Bread
             )}
           </tbody>
         </table>
-      </div>
+      </ScrollTable>
     </Block>
   );
 }

@@ -95,36 +95,42 @@ function P({ children }: { children: ReactNode }) {
 
 function Table({ caption, head, rows, numeric = [] }: { caption: string; head: string[]; rows: ReactNode[][]; numeric?: number[] }) {
   return (
-    <div className="scroll-thin overflow-x-auto py-2" role="region" aria-label={`${caption}, scrollable`} tabIndex={0}>
-      <table className="table-rule min-w-[640px] text-sm">
-        <caption className="caption-top pb-4 text-left text-sm font-semibold text-ink">{caption}</caption>
-        <thead>
-          <tr>
-            {head.map((h, i) => (
-              <th key={h} scope="col" className={numeric.includes(i) ? 'text-right' : ''}>
-                {h}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r, i) => (
-            <tr key={i}>
-              {r.map((c, j) =>
-                j === 0 ? (
-                  <th key={j} scope="row" className="text-left font-normal text-ink">
-                    {c}
-                  </th>
-                ) : (
-                  <td key={j} className={numeric.includes(j) ? 'whitespace-nowrap text-right font-mono text-ink' : 'text-ink-2'}>
-                    {c}
-                  </td>
-                ),
-              )}
+    // The caption sits above the scrolling region so it wraps on phones instead of being cut off.
+    <div className="py-2">
+      <p aria-hidden="true" className="pb-4 text-sm font-semibold text-ink">
+        {caption}
+      </p>
+      <div className="scroll-thin overflow-x-auto" role="region" aria-label={`${caption}, scrollable`} tabIndex={0}>
+        <table className="table-rule min-w-[640px] text-sm">
+          <caption className="sr-only">{caption}</caption>
+          <thead>
+            <tr>
+              {head.map((h, i) => (
+                <th key={h} scope="col" className={numeric.includes(i) ? 'text-right' : ''}>
+                  {h}
+                </th>
+              ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={i}>
+                {r.map((c, j) =>
+                  j === 0 ? (
+                    <th key={j} scope="row" className="text-left font-normal text-ink">
+                      {c}
+                    </th>
+                  ) : (
+                    <td key={j} className={numeric.includes(j) ? 'whitespace-nowrap text-right font-mono text-ink' : 'text-ink-2'}>
+                      {c}
+                    </td>
+                  ),
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

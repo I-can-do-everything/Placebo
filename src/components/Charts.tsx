@@ -25,7 +25,7 @@ import { drawdownSeries } from '../core/metrics';
 import { token, type Theme } from '../lib/theme';
 import { useMedia } from '../lib/useMedia';
 import { barTime, isIntraday, unitOf } from '../core/timeframe';
-import { money, pct, signedPct } from '../lib/format';
+import { compactUsd, minus, money, pct, signedPct } from '../lib/format';
 import { Legend, ViewToggle } from './ui';
 
 /** Chart colors, read from the design tokens so both themes stay in one place (src/index.css). */
@@ -41,15 +41,26 @@ export function chartColors() {
     candle: token('ink-2'),
     strat: token('strat'),
     hold: token('hold'),
-    /** Indicator lines take the categorical slots after the rule's own petrol-blue, in a fixed order. */
-    series: [2, 3, 4, 5, 6].map((i) => token(`series-${i}`)),
-    /** All six categorical slots, for charts whose series are not the rule (the optimizer's folds, baskets). */
-    categorical: [1, 2, 3, 4, 5, 6].map((i) => token(`series-${i}`)),
+    /** Indicator lines take the three slots after the rule's own petrol, in a fixed order. */
+    series: [2, 3, 4].map((i) => token(`series-${i}`)),
     divNeg: token('series-2'),
     divPos: token('series-1'),
   };
 }
 export type ChartColors = ReturnType<typeof chartColors>;
+
+/**
+ * How the line in a given slot of one pane is drawn. Lines in a pane cross each other, so only
+ * three hues pass the palette check on every pair. Slots 4 to 6 reuse those hues with a long dash
+ * (hue and dash together tell them apart), and anything past six folds into a dotted ink-3 line,
+ * which the legend still names. Hues are never cycled on their own.
+ */
+export function lineSlot(slot: number, c: Pick<ChartColors, 'series' | 'ink3'>): { color: string; style: LineStyle; kind: 'line' | 'dashed' | 'dotted' } {
+  const n = c.series.length;
+  if (slot < n) return { color: c.series[slot], style: LineStyle.Solid, kind: 'line' };
+  if (slot < 2 * n) return { color: c.series[slot - n], style: LineStyle.LargeDashed, kind: 'dashed' };
+  return { color: c.ink3, style: LineStyle.Dotted, kind: 'dotted' };
+}
 
 const MONO = "'Source Code Pro Variable', ui-monospace, Menlo, monospace";
 
@@ -64,7 +75,8 @@ function baseOptions(c: ChartColors): DeepPartial<ChartOptions> {
       attributionLogo: false,
     },
     grid: { vertLines: { color: c.grid }, horzLines: { color: c.grid } },
-    rightPriceScale: { borderColor: c.axis },
+    // Edge ticks that would be cut by the pane's top or bottom are left out rather than clipped.
+    rightPriceScale: { borderColor: c.axis, entireTextOnly: true },
     timeScale: { borderColor: c.axis },
     crosshair: {
       mode: CrosshairMode.Normal,
@@ -136,8 +148,9 @@ export function PriceChart({
 
   const overlays = useMemo(() => groups.filter((g) => INDICATOR_MAP[g.id].pane === 'overlay'), [groups]);
   const panes = useMemo(() => groups.filter((g) => INDICATOR_MAP[g.id].pane === 'separate'), [groups]);
-  // Every plotted line gets its own categorical slot, in a fixed order: overlays first, then
-  // pane lines, so an overlay and an oscillator never share a color. Histograms use the diverging pair.
+  // Every plotted line gets the next slot in one fixed order, overlays first, then the lower
+  // panes' lines, so the legend never shows two lines in the same colour and dash until there
+  // are more than six. Histograms use the diverging pair.
   const paneLines = useMemo(() => {
     let slot = overlays.length;
     return panes.flatMap((g) =>
@@ -168,6 +181,8 @@ export function PriceChart({
       wickUpColor: c.candle,
       wickDownColor: c.candle,
       priceLineVisible: false,
+      // No last-value tag: it covered the axis ticks, and the readout above the chart gives the close.
+      lastValueVisible: false,
     });
     const data = [];
     for (let i = start; i < end; i++) data.push({ time: t(bars.d[i]), open: bars.o[i], high: bars.h[i], low: bars.l[i], close: bars.c[i] });
@@ -176,14 +191,14 @@ export function PriceChart({
 
     overlays.forEach((g, gi) => {
       const def = INDICATOR_MAP[g.id];
-      const color = c.series[gi % c.series.length];
+      const { color, style } = lineSlot(gi, c);
       const plottable = def.outputs.filter((o) => !HIDDEN_OUTPUTS.includes(o));
       plottable.forEach((out) => {
         const series = cache.get({ type: 'indicator', id: g.id, params: g.params, output: out }) as number[];
         const s = chart.addSeries(LineSeries, {
           color,
           lineWidth: out === 'middle' || plottable.length === 1 ? 2 : 1,
-          lineStyle: out === 'middle' ? LineStyle.Dashed : LineStyle.Solid,
+          lineStyle: out === 'middle' ? LineStyle.Dashed : style,
           priceLineVisible: false,
           lastValueVisible: false,
           crosshairMarkerVisible: false,
@@ -210,7 +225,7 @@ export function PriceChart({
           const slot = paneLines.find((l) => l.key === `${g.id}|${g.params.join(',')}|${out}`)?.slot ?? oi;
           const s = chart.addSeries(
             LineSeries,
-            { color: c.series[slot % c.series.length], lineWidth: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false },
+            { color: lineSlot(slot, c).color, lineStyle: lineSlot(slot, c).style, lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false },
             paneIndex,
           );
           s.setData(toLine(bars.d, series, start, end));
@@ -269,7 +284,7 @@ export function PriceChart({
   const up = r.c >= r.o;
 
   return (
-    <figure className="m-0">
+    <figure>
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
         <span className="font-mono text-ink-2" aria-live="off">
           {r.date} <span className="text-ink-3">O</span> {r.o.toFixed(2)} <span className="text-ink-3">H</span> {r.h.toFixed(2)} <span className="text-ink-3">L</span> {r.l.toFixed(2)}{' '}
@@ -281,8 +296,8 @@ export function PriceChart({
         {colors && (
           <Legend
             items={[
-              ...overlays.map((g, i) => ({ color: colors.series[i % colors.series.length], label: g.label })),
-              ...paneLines.map((l) => ({ color: colors.series[l.slot % colors.series.length], label: `${l.label} (lower pane)` })),
+              ...overlays.map((g, i) => ({ ...lineSlot(i, colors), label: g.label })),
+              ...paneLines.map((l) => ({ ...lineSlot(l.slot, colors), label: `${l.label} (lower pane)` })),
             ]}
           />
         )}
@@ -309,7 +324,6 @@ export function PriceChart({
   );
 }
 
-const compactUsd = (v: number) => (Math.abs(v) >= 1e6 ? `$${(v / 1e6).toFixed(2)}M` : Math.abs(v) >= 1e3 ? `$${(v / 1e3).toFixed(1)}k` : `$${v.toFixed(0)}`);
 
 /** Calendar-year returns and drawdowns for the table view of the equity chart. */
 function yearly(bars: SymbolBars, result: BacktestResult) {
@@ -359,10 +373,11 @@ export function EquityChart({ bars, result, initial, theme }: { bars: SymbolBars
       handleScale: false,
     });
     const fmt = { type: 'custom' as const, formatter: compactUsd, minMove: 0.01 };
-    const pctFmt = { type: 'custom' as const, formatter: (v: number) => `${v.toFixed(0)}%`, minMove: 0.01 };
+    const pctFmt = { type: 'custom' as const, formatter: (v: number) => `${minus(v.toFixed(0))}%`, minMove: 0.01 };
     // No series titles on the axis labels: the legend names the lines, and titled labels cover the data on phones.
-    const bh = chart.addSeries(LineSeries, { color: c.hold, lineWidth: 1, priceLineVisible: false, priceFormat: fmt });
-    const strat = chart.addSeries(LineSeries, { color: c.strat, lineWidth: 2, priceLineVisible: false, priceFormat: fmt });
+    // No last-value tags: they sat on top of the ticks, and the caption gives both final values.
+    const bh = chart.addSeries(LineSeries, { color: c.hold, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, priceFormat: fmt });
+    const strat = chart.addSeries(LineSeries, { color: c.strat, lineWidth: 2, priceLineVisible: false, lastValueVisible: false, priceFormat: fmt });
     const days = bars.d.slice(result.start, result.end);
     strat.setData(result.equity.map((v, i) => ({ time: t(days[i]), value: v })));
     bh.setData(result.benchmark.map((v, i) => ({ time: t(days[i]), value: v })));
@@ -411,7 +426,7 @@ export function EquityChart({ bars, result, initial, theme }: { bars: SymbolBars
   const worstB = Math.min(...drawdownSeries(result.benchmark));
 
   return (
-    <figure className="m-0">
+    <figure>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         {colors ? (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">

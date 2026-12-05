@@ -5,13 +5,17 @@ import { bootstrap, dailyReturns, probabilisticSharpe } from '../core/robust';
 import { unitOf } from '../core/timeframe';
 import { money, num, pct, signedPct } from '../lib/format';
 import summary from '../validation/results/summary.json';
-import { Block, TableCaption } from './ui';
+import { Block, ScrollTable, TableCaption } from './ui';
 
-/** Measured figures from the validation harness, as whole percentages for sentences. */
+/**
+ * Measured figures from the validation harness, as percentages for sentences. False-alarm rates
+ * keep one decimal, as the landing and validation pages print them, since they are read against
+ * a 5% target ("4.7%, close to the 5% it should", never "5%, close to the 5%").
+ */
 const P = (x: number) => `${Math.round(x * 100)}%`;
 export const MEASURED = {
-  placebo: P(summary.placebo.falseAlarms.rate),
-  placeboTarget: P(summary.placebo.targetFalseAlarms.rate),
+  placebo: pct(summary.placebo.falseAlarms.rate, 1),
+  placeboTarget: pct(summary.placebo.targetFalseAlarms.rate, 1),
   tRaw: P(summary.tTest.raw.rate),
   tExcess: P(summary.tTest.excess.rate),
   sharpeCoverage: P(summary.bootstrap.sharpeCoverage),
@@ -87,13 +91,13 @@ export function ReliabilityPanel({ stats, result, days, interval }: { stats: Sta
   ];
   return (
     <Block title="How sure these numbers are" subtitle={`Each figure is one draw from one history. The ranges show how much it could move if the same kind of ${u.many} had come in a different order.`}>
-      <div className="scroll-thin overflow-x-auto" tabIndex={0} role="region" aria-label="Table 1, ranges of the headline figures, scrollable">
+      <ScrollTable n={1} label="Table 1, ranges of the headline figures, scrollable" caption={<>Headline figures with their 90% ranges from resampling the rule's returns per {u.one}.</>}>
         <table className="table-rule min-w-[560px]">
-          <TableCaption n={1}>Headline figures with their 90% ranges from resampling the rule's returns per {u.one}.</TableCaption>
+          <TableCaption n={1} sr>Headline figures with their 90% ranges from resampling the rule's returns per {u.one}.</TableCaption>
           <thead>
             <tr>
               <th scope="col">Figure</th>
-              <th scope="col" className="text-right">
+              <th scope="col" className="whitespace-nowrap text-right">
                 This backtest
               </th>
               <th scope="col" className="text-right">
@@ -105,7 +109,7 @@ export function ReliabilityPanel({ stats, result, days, interval }: { stats: Sta
           <tbody>
             {rows.map(([k, v, range, note]) => (
               <tr key={k}>
-                <th scope="row" className="text-left font-normal text-ink-2">
+                <th scope="row" className="whitespace-nowrap text-left font-normal text-ink-2">
                   {k}
                 </th>
                 <td className="text-right font-mono text-ink">{v}</td>
@@ -115,7 +119,7 @@ export function ReliabilityPanel({ stats, result, days, interval }: { stats: Sta
             ))}
           </tbody>
         </table>
-      </div>
+      </ScrollTable>
       <p className="mt-4 max-w-[48rem] text-sm text-ink-3">
         The ranges come from resampling the rule's own returns per {u.one} {boot.samples} times in blocks of {words.blocks}, which keeps calm and stormy stretches together. On simulated markets
         with known answers, ranges built this way from daily returns held the true Sharpe ratio in {MEASURED.sharpeCoverage} or more of ten-year trials, a little short of the 90% they aim for.

@@ -68,6 +68,9 @@ function OperandToken({
           className="space-y-4 px-4 py-2"
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') {
+              // Without this, the browser delivers the same Enter to the token once focus is back
+              // on it, which clicks it and opens the panel again.
+              e.preventDefault();
               close();
               btn.current?.focus();
             }

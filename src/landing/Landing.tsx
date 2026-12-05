@@ -10,6 +10,7 @@ import { placeboTest } from '../core/placebo';
 import { TEMPLATES } from '../core/strategy';
 import { loadBars } from '../lib/data';
 import { num, pct, signedPct } from '../lib/format';
+import { spell } from '../lib/words';
 import { REPO_URL } from '../lib/author';
 import { useMedia } from '../lib/useMedia';
 import { BASKETS, MAX_BASKET } from '../lib/baskets';
@@ -26,8 +27,6 @@ import { DotPlot, EquityPlate, HeatPlate, PricePlate, Timelines, TradeStrip } fr
 
 const s = sampleJson as Sample;
 const P = (x: number) => num(x, 3);
-const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen', 'Twenty'];
-const spell = (n: number) => WORDS[n] ?? n.toLocaleString('en-GB');
 const lower = (n: number) => (n <= 20 ? spell(n).toLowerCase() : n.toLocaleString('en-GB'));
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const longDate = (iso: string) => `${+iso.slice(8, 10)} ${MONTHS[+iso.slice(5, 7) - 1]} ${iso.slice(0, 4)}`;
@@ -52,7 +51,7 @@ const gap = (() => {
 const wrap = 'mx-auto w-full max-w-[1440px] px-6 md:px-10 xl:px-20';
 const grid = 'grid grid-cols-1 md:grid-cols-12 md:gap-x-8';
 const btn = 'inline-flex shrink-0 items-center justify-center rounded bg-brand font-semibold text-on-brand transition-colors duration-150 hover:bg-brand-hover';
-const navLink = 'inline-flex min-h-10 items-center font-medium text-ink-2 transition-colors duration-150 hover:text-ink';
+const navLink = 'inline-flex min-h-10 items-center whitespace-nowrap font-medium text-ink-2 transition-colors duration-150 hover:text-ink';
 const h2 = 'text-3xl font-medium tracking-tight text-ink md:text-4xl';
 const prose = 'text-lg text-ink-2 [&>p+p]:mt-4';
 
@@ -170,8 +169,8 @@ function RuleSentence() {
         </span>
       </p>
       {/* A picture of the open popover, as the app draws it. It is not a control on this page. */}
-      <div aria-hidden="true" className="absolute left-[690px] top-24 hidden h-px w-[238px] bg-rule-2 xl:block" />
-      <div aria-hidden="true" className="absolute left-[928px] top-[52px] hidden w-[296px] rounded border border-rule bg-paper-3 py-2 text-base tracking-normal shadow-pop xl:block">
+      <div aria-hidden="true" className="absolute left-[690px] top-24 hidden h-px w-[238px] bg-rule-2 min-[1360px]:block" />
+      <div aria-hidden="true" className="absolute left-[928px] top-[52px] hidden w-[296px] rounded border border-rule bg-paper-3 py-2 text-base tracking-normal shadow-pop min-[1360px]:block">
         <div className="px-4 py-2 text-sm text-ink-3">Compare the close with</div>
         {[
           ['SMA(50)', '50-day average'],
@@ -264,7 +263,7 @@ export default function Landing() {
       <div className={wrap}>
         <header className="flex h-16 items-center gap-4 md:h-20 md:gap-10">
           <Wordmark href="/" />
-          <nav aria-label="Sections" className="ml-6 hidden gap-8 lg:flex">
+          <nav aria-label="Sections" className="ml-6 hidden gap-8 xl:flex">
             <a className={navLink} href="#idea">
               The idea
             </a>
@@ -303,11 +302,11 @@ export default function Landing() {
                 Placebo replays your rule on real prices, then makes the very same trades {SAMPLE.runs} times at random dates. If the rule cannot clearly beat those placebo runs, its profits came from being
                 in the market, not from its timing.
               </p>
-              <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:gap-6">
+              <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:gap-6 md:flex-col md:items-start md:gap-4 xl:flex-row xl:items-center xl:gap-6">
                 <a className={`${btn} h-12 px-6`} href="/app/">
                   Open Placebo
                 </a>
-                <a className="link inline-flex min-h-10 items-center" href="#f1">
+                <a className="link inline-flex min-h-10 items-center whitespace-nowrap" href="#f1">
                   Read the example below
                 </a>
               </div>

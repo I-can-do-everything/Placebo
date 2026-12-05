@@ -5,7 +5,7 @@ import { OBJECTIVES, type ObjectiveKey, type Stats } from '../core/metrics';
 import type { SymbolBars } from '../lib/data';
 import type { Theme } from '../lib/theme';
 import { dayISO, num, pct } from '../lib/format';
-import { Block, Button, Disclosure, Field, Figure, Notice, NumberInput, Progress, TableCaption, inputCls, selectCls } from './ui';
+import { Block, Button, Disclosure, Field, Figure, Notice, NumberInput, Progress, TableCaption, ScrollTable, inputCls, selectCls } from './ui';
 import { MEASURED, VALIDATION_URL } from './Reliability';
 
 /** Six steps of the petrol ramp, light to dark; steps 4 and 5 take light labels. */
@@ -76,9 +76,9 @@ function WalkForwardView({ wf, is, bars, xLabel, yLabel }: { wf: WalkForwardResu
         Traded this way, the {wf.folds.length} test stretches together returned {pct(wf.cagr)} a year with a Sharpe ratio of {num(wf.sharpe)} and a deepest fall of {pct(wf.maxDrawdown)}, against an
         in-sample Sharpe ratio of {num(is.sharpe)} for the single best setting. The walk-forward figure is the more realistic of the two, though both are rough guides to what comes next.
       </p>
-      <div className="scroll-thin overflow-x-auto" tabIndex={0} role="region" aria-label="Walk-forward folds table, scrollable">
+      <ScrollTable n={4} label="Walk-forward folds table, scrollable" caption={<>Each stretch, the settings chosen on the data before it, and how they did on it.</>}>
         <table className="table-rule min-w-[560px] text-sm">
-          <TableCaption n={4}>Each stretch, the settings chosen on the data before it, and how they did on it.</TableCaption>
+          <TableCaption n={4} sr>Each stretch, the settings chosen on the data before it, and how they did on it.</TableCaption>
           <thead>
             <tr>
               <th scope="col">
@@ -117,7 +117,7 @@ function WalkForwardView({ wf, is, bars, xLabel, yLabel }: { wf: WalkForwardResu
             ))}
           </tbody>
         </table>
-      </div>
+      </ScrollTable>
     </div>
   );
 }

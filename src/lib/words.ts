@@ -155,3 +155,13 @@ function lookback(s: Strategy): { bars: number; words: string } | null {
       }
   return best;
 }
+
+const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen', 'Twenty'];
+const TENS = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+/** A count spelt out for the start of a sentence, as the mockup does ("Forty-two settings"); digits from 100 up. */
+export const spell = (n: number): string =>
+  Number.isInteger(n) && n >= 0 && n < 100
+    ? n <= 20
+      ? WORDS[n]
+      : `${TENS[Math.floor(n / 10)]}${n % 10 ? `-${WORDS[n % 10].toLowerCase()}` : ''}`
+    : n.toLocaleString('en-GB');

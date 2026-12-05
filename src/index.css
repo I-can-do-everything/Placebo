@@ -15,9 +15,11 @@
  * with an ink-3 underline, which clears 3:1 against every surface it sits on.
  *
  * Chart colours were checked with the dataviz skill's validate_palette.js against these
- * surfaces (light #f5f6f4, dark #0f1315). The categorical order below passes every adjacent
- * gate in both themes: worst CVD ΔE 15.0 light and 14.9 dark, normal vision 19.6 and 19.4.
- * Slot 1 is the strategy; placebo runs and buy and hold are neutral reference marks, not hues.
+ * surfaces (light #f5f6f4, dark #0f1315). Slot 1 is the strategy; placebo runs and buy and hold
+ * are neutral reference marks, not hues. Slots 2 to 4 are the indicator lines, which cross each
+ * other freely in a pane, so they were validated on every pair (--pairs all), not only
+ * neighbours: worst CVD ΔE 9.3 light and 9.2 dark, normal vision 15.7 and 15.6. No fourth hue
+ * passes every pair, so a fourth line reuses a hue with a dashed stroke (see Charts.tsx).
  */
 
 :root {
@@ -62,11 +64,9 @@
   --grid: #e1e4e1;
   --axis: #b9bfbc;
   --series-1: #006c94;
-  --series-2: #b0602c;
-  --series-3: #6d5398;
-  --series-4: #357339;
-  --series-5: #4b5ea2;
-  --series-6: #5c6c14;
+  --series-2: #a74a04;
+  --series-3: #4662b9;
+  --series-4: #9b4382;
   /* Sequential petrol ramp for the optimizer grid, light to dark. */
   --hm-0: #e3eceb;
   --hm-1: #c4d8d8;
@@ -120,11 +120,9 @@
   --grid: #1e2427;
   --axis: #384044;
   --series-1: #26a0b8;
-  --series-2: #c9824c;
-  --series-3: #8a70b8;
-  --series-4: #539156;
-  --series-5: #677cc2;
-  --series-6: #788a37;
+  --series-2: #dc7a44;
+  --series-3: #7393ee;
+  --series-4: #d073b3;
   --hm-0: #18272a;
   --hm-1: #1b3a3f;
   --hm-2: #1f5259;
@@ -373,6 +371,12 @@
   select.field-sm {
     padding-right: 26px;
     background-position: right 8px center;
+  }
+  .scroll-none {
+    scrollbar-width: none;
+  }
+  .scroll-none::-webkit-scrollbar {
+    display: none;
   }
   .scroll-thin {
     scrollbar-width: thin;

@@ -243,6 +243,10 @@ export function PricePlate({ s }: { s: Sample }) {
           {shades.map(([a, b], i) => (
             <rect key={i} x={r1(fx(a))} y={T} width={r1(Math.max(fx(b) - fx(a), 2))} height={ph} className="fill-strat" opacity={0.28} />
           ))}
+          {/* The tint alone is too faint to carry the trades (1.5:1), so each one also gets a solid petrol bar on the baseline (above 3:1 in both themes). */}
+          {shades.map(([a, b], i) => (
+            <rect key={`bar${i}`} x={r1(fx(a))} y={T + ph - 4} width={r1(Math.max(fx(b) - fx(a), 2))} height={4} className="fill-strat" />
+          ))}
           <path d={path(2)} fill="none" className="stroke-dot" strokeWidth={1.5} />
           <path d={path(1)} fill="none" className="stroke-ink" strokeWidth={1.5} strokeLinejoin="round" />
           <line x1={L} x2={W - R} y1={T + ph} y2={T + ph} className="stroke-axis" />

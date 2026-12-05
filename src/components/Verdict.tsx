@@ -155,7 +155,7 @@ export function VerdictView({
           <p className="font-mono text-sm text-ink-3">Placebo test · {PLACEBO_RUNS} runs at random dates</p>
           {data && <ViewToggle value={view} onChange={setView} label="Show Figure 1 as" />}
         </div>
-        <h1 className="mt-2 text-2xl font-medium tracking-[-0.01em] text-ink">{words.title}</h1>
+        <h2 className="mt-2 text-2xl font-medium tracking-[-0.01em] text-ink">{words.title}</h2>
         <p className="mt-3 max-w-[46rem] text-lg text-ink-2">{words.text}</p>
 
         {data ? (

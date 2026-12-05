@@ -5,7 +5,7 @@ import type { SymbolBars } from '../lib/data';
 import type { Theme } from '../lib/theme';
 import { money, num, pct, signedPct } from '../lib/format';
 import { barTime, unitOf } from '../core/timeframe';
-import { Block, Button, Figure, Notice, TableCaption } from './ui';
+import { Block, Button, Figure, Notice, ScrollTable, TableCaption } from './ui';
 import { EquityChart } from './Charts';
 import { ReliabilityPanel, statisticsRows } from './Reliability';
 import { MIN_TRADES_TO_JUDGE, tooFewTrades, type Verdict } from './PlaceboTest';
@@ -48,9 +48,9 @@ export function StatisticsView({ bars, result, stats, initial, theme, label }: {
       </Figure>
       <ReliabilityPanel stats={stats} result={result} days={bars.d} interval={bars.interval} />
       <Block title="Every statistic" subtitle="Each figure with a short note on how far to trust it.">
-        <div className="scroll-thin overflow-x-auto" tabIndex={0} role="region" aria-label="Table 2, every statistic, scrollable">
+        <ScrollTable n={2} label="Table 2, every statistic, scrollable" caption={<>All {rows.length} statistics of this backtest.</>}>
           <table className="table-rule min-w-[560px]">
-            <TableCaption n={2}>All {rows.length} statistics of this backtest.</TableCaption>
+            <TableCaption n={2} sr>All {rows.length} statistics of this backtest.</TableCaption>
             <thead>
               <tr>
                 <th scope="col">Statistic</th>
@@ -72,7 +72,7 @@ export function StatisticsView({ bars, result, stats, initial, theme, label }: {
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollTable>
       </Block>
     </div>
   );

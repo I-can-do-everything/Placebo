@@ -470,6 +470,7 @@ export default function App() {
       {loadError && (
         <Notice
           tone="bad"
+          flag
           title={`Could not load ${displaySymbol(loadError.symbol)}`}
           action={
             loadError.retry ? (
@@ -551,7 +552,7 @@ export default function App() {
             <span className="shrink-0 whitespace-nowrap text-ink-3">on {short}</span>
           </div>
           <div className="flex-1" />
-          <nav aria-label="Placebo" className="flex items-center gap-6">
+          <nav aria-label="Site" className="flex items-center gap-6">
             <a href="/validation/" className="hidden text-ink-2 hover:text-ink lg:inline">
               Method
             </a>
@@ -570,12 +571,16 @@ export default function App() {
       </p>
 
       <div className="lg:grid lg:grid-cols-[352px_minmax(0,1fr)]">
-        <aside id="protocol" aria-label="The rule" className="scroll-thin bg-paper-2 px-5 py-8 sm:px-8 lg:sticky lg:top-14 lg:h-[calc(100dvh-56px)] lg:overflow-y-auto">
+        <aside id="protocol" aria-label="The rule" className="scroll-thin bg-paper-2 px-5 py-8 sm:px-8 lg:sticky lg:top-14 lg:z-35 lg:h-[calc(100dvh-56px)] lg:overflow-y-auto">
           <div className="mb-6 md:hidden">{nameInput(ids.nameM, 'text-lg font-medium')}</div>
           <Protocol strategy={strategy} onChange={setStrategy} onMessage={setMessage} trade={trade} interval={bars?.interval ?? interval} foot={foot} status={status} />
         </aside>
 
         <main id="main" tabIndex={-1} className="min-w-0 px-5 pb-24 sm:px-10">
+          {/* One page title for every tab; each tab's own answer is an h2 under it. */}
+          <h1 className="sr-only">
+            Placebo backtest: {strategy.name || 'your rule'} on {short}
+          </h1>
           <div className="sticky top-14 z-30 bg-paper">
             <Tabs<Tab>
               label="Result views"
@@ -585,18 +590,18 @@ export default function App() {
               meta="computed in your browser"
               items={[
                 { key: 'verdict', label: 'Verdict' },
-                { key: 'price', label: 'Price and trades' },
+                { key: 'price', label: 'Price and trades', short: 'Price' },
                 { key: 'stats', label: 'Statistics' },
                 { key: 'trades', label: 'Trades', count: tradesCount ?? undefined },
-                { key: 'optimize', label: 'Optimize and validate' },
-                { key: 'breadth', label: 'Across markets' },
-                { key: 'live', label: 'Live signal' },
+                { key: 'optimize', label: 'Optimize and validate', short: 'Optimize' },
+                { key: 'breadth', label: 'Across markets', short: 'Markets' },
+                { key: 'live', label: 'Live signal', short: 'Live' },
               ]}
             />
           </div>
 
           {run?.ok && lookback && windowBars <= lookback.bars && (
-            <Notice tone="warn" title="Not enough history for this rule" className="mt-8">
+            <Notice tone="warn" title="Not enough history for this rule" className="mt-8" flag>
               It uses {lookback.words}, which needs {plural(lookback.bars, unit.one, unit.many)} of prices before it has a value, but the selected years hold only {plural(windowBars, unit.one, unit.many)}.
               It can never trigger here, so choose a wider range of years, shorter bars or shorter periods.
             </Notice>

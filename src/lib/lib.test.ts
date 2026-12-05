@@ -7,7 +7,8 @@ import { planAxis } from '../core/optimize';
 import { checkStrategy } from './validate';
 import { decodeSessionChecked, encodeSession, hasSession } from './share';
 import { parseOhlcvCsv } from './data';
-import { longestLookback, strategyWords } from './words';
+import { longestLookback, spell, strategyWords } from './words';
+import { compactUsd, money as moneyFmt, num as numFmt, pct as pctFmt, signedPct as signedPctFmt } from './format';
 
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const base = (): Strategy => defaultStrategy();
@@ -251,5 +252,31 @@ describe('plain words', () => {
   it('finds the longest warm-up', () => {
     expect(longestLookback(defaultStrategy())?.bars).toBe(200);
     expect(longestLookback(TEMPLATES.find((t) => t.key === 'macd-trend')!.strategy)?.bars).toBe(200);
+  });
+});
+
+describe('number formatting for the screen', () => {
+  it('writes negatives with a true minus sign and zero without a sign', () => {
+    expect(pctFmt(-0.159)).toBe('−15.9%');
+    expect(signedPctFmt(-0.552)).toBe('−55.2%');
+    expect(signedPctFmt(1.024)).toBe('+102.4%');
+    expect(pctFmt(-0.00001)).toBe('0.0%');
+    expect(numFmt(-1.5)).toBe('−1.50');
+    expect(moneyFmt(-1234)).toBe('−$1,234');
+  });
+  it('drops trailing zeros on compact axis prices', () => {
+    expect(compactUsd(120000)).toBe('$120k');
+    expect(compactUsd(12000)).toBe('$12k');
+    expect(compactUsd(5200)).toBe('$5.2k');
+    expect(compactUsd(20235)).toBe('$20.2k');
+    expect(compactUsd(1250000)).toBe('$1.25M');
+    expect(compactUsd(2000000)).toBe('$2M');
+    expect(compactUsd(850)).toBe('$850');
+  });
+  it('spells counts below a hundred for the start of a sentence', () => {
+    expect(spell(13)).toBe('Thirteen');
+    expect(spell(42)).toBe('Forty-two');
+    expect(spell(40)).toBe('Forty');
+    expect(spell(500)).toBe('500');
   });
 });

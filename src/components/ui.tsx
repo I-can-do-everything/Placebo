@@ -75,7 +75,7 @@ export function Figure({
 }) {
   const H = `h${headingLevel}` as 'h3';
   return (
-    <figure id={id} className={`m-0 min-w-0 ${className}`}>
+    <figure id={id} className={`min-w-0 ${className}`}>
       {(title || readout) && (
         <div className={`flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 pb-6 ${rule ? 'border-t border-ink pt-3' : ''}`}>
           {title && <H className="text-base font-semibold text-ink">{title}</H>}
@@ -94,12 +94,31 @@ export function Figure({
 }
 
 /** "Table N." caption for hairline tables. */
-export function TableCaption({ n, children, className = '' }: { n?: number; children: ReactNode; className?: string }) {
+export function TableCaption({ n, children, className = '', sr = false }: { n?: number; children: ReactNode; className?: string; sr?: boolean }) {
   return (
-    <caption className={`caption-top pb-4 text-left text-sm text-ink-3 ${className}`}>
+    <caption className={sr ? 'sr-only' : `caption-top pb-4 text-left text-sm text-ink-3 ${className}`}>
       {n != null && <b className="font-semibold text-ink">Table {n}. </b>}
       {children}
     </caption>
+  );
+}
+
+/**
+ * A table that may scroll sideways on narrow screens. Its caption is set above the scrolling
+ * region, so it wraps to the screen instead of being cut off with the columns; the table keeps
+ * the same words in a screen-reader-only <caption> (pass it as `TableCaption sr`).
+ */
+export function ScrollTable({ n, caption, label, children, className = '' }: { n?: number; caption: ReactNode; label: string; children: ReactNode; className?: string }) {
+  return (
+    <div className={className}>
+      <p aria-hidden="true" className="max-w-[48rem] pb-4 text-sm text-ink-3">
+        {n != null && <b className="font-semibold text-ink">Table {n}. </b>}
+        {caption}
+      </p>
+      <div className="scroll-thin overflow-x-auto" tabIndex={0} role="region" aria-label={label}>
+        {children}
+      </div>
+    </div>
   );
 }
 
@@ -228,12 +247,48 @@ export function Tabs<T extends string>({
 }: {
   value: T;
   onChange: (v: T) => void;
-  items: { key: T; label: ReactNode; count?: ReactNode }[];
+  /** `short` replaces the label when the row is too narrow for the full set. */
+  items: { key: T; label: ReactNode; short?: ReactNode; count?: ReactNode }[];
   label: string;
   idPrefix: string;
   meta?: ReactNode;
 }) {
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const listRef = useRef<HTMLDivElement>(null);
+  // Which edges have tabs scrolled out of view, so the row never looks complete when it is not.
+  const [edges, setEdges] = useState({ left: false, right: false });
+  useLayoutEffect(() => {
+    const el = listRef.current;
+    if (!el) return;
+    const measure = () => {
+      const left = el.scrollLeft > 1;
+      const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+      setEdges((e) => (e.left === left && e.right === right ? e : { left, right }));
+    };
+    measure();
+    el.addEventListener('scroll', measure, { passive: true });
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    ro?.observe(el);
+    return () => {
+      el.removeEventListener('scroll', measure);
+      ro?.disconnect();
+    };
+  }, [items.length]);
+  useEffect(() => {
+    // Bring the selected tab into the row horizontally only; never scroll the page.
+    const el = listRef.current;
+    const b = refs.current[value];
+    if (!el || !b) return;
+    const pad = 40;
+    if (b.offsetLeft - pad < el.scrollLeft) el.scrollLeft = Math.max(0, b.offsetLeft - pad);
+    else if (b.offsetLeft + b.offsetWidth + pad > el.scrollLeft + el.clientWidth) el.scrollLeft = b.offsetLeft + b.offsetWidth + pad - el.clientWidth;
+  }, [value]);
+  const fade = 40;
+  const mask =
+    edges.left || edges.right
+      ? `linear-gradient(to right, ${edges.left ? `transparent 0, #000 ${fade}px` : '#000 0'}, ${edges.right ? `#000 calc(100% - ${fade}px), transparent 100%` : '#000 100%'})`
+      : undefined;
+  const nudge = (dir: 1 | -1) => listRef.current?.scrollBy({ left: dir * 240, behavior: 'smooth' });
   const onKey = (e: KeyboardEvent) => {
     const i = items.findIndex((it) => it.key === value);
     const next =
@@ -244,8 +299,20 @@ export function Tabs<T extends string>({
     refs.current[items[next].key]?.focus();
   };
   return (
-    <div className="flex items-stretch border-b border-rule">
-      <div className="scroll-thin -mb-px flex min-w-0 flex-1 gap-7 overflow-x-auto" role="tablist" aria-label={label} onKeyDown={onKey}>
+    <div className="@container flex items-stretch border-b border-rule">
+      {edges.left && (
+        <button type="button" tabIndex={-1} aria-hidden="true" onClick={() => nudge(-1)} className="-mb-px flex h-14 w-8 shrink-0 items-center justify-start text-ink-3 hover:text-ink">
+          <span className="inline-block h-[7px] w-[7px] rotate-135 border-b-[1.5px] border-r-[1.5px] border-current" />
+        </button>
+      )}
+      <div
+        ref={listRef}
+        className="scroll-none relative -mb-px flex min-w-0 flex-1 gap-6 overflow-x-auto @min-[50rem]:gap-7"
+        style={mask ? { maskImage: mask, WebkitMaskImage: mask } : undefined}
+        role="tablist"
+        aria-label={label}
+        onKeyDown={onKey}
+      >
         {items.map((it) => {
           const sel = value === it.key;
           return (
@@ -260,17 +327,31 @@ export function Tabs<T extends string>({
               aria-selected={sel}
               aria-controls={`${idPrefix}-panel-${it.key}`}
               tabIndex={sel ? 0 : -1}
+              // A short label keeps the full name for assistive technology; the visible word is part of it.
+              aria-label={it.short && typeof it.label === 'string' ? it.label : undefined}
               onClick={() => onChange(it.key)}
               className={`flex h-14 shrink-0 items-center whitespace-nowrap border-b-2 font-medium transition-colors duration-150 focus-visible:outline-offset-[-2px] ${
                 sel ? 'border-ink text-ink' : 'border-transparent text-ink-3 hover:text-ink'
               }`}
             >
-              {it.label}
+              {it.short ? (
+                <>
+                  <span className="@min-[50rem]:hidden">{it.short}</span>
+                  <span className="hidden @min-[50rem]:inline">{it.label}</span>
+                </>
+              ) : (
+                it.label
+              )}
               {it.count != null && <span className="ml-2 font-mono text-sm text-ink-3">{it.count}</span>}
             </button>
           );
         })}
       </div>
+      {edges.right && (
+        <button type="button" tabIndex={-1} aria-hidden="true" onClick={() => nudge(1)} className="-mb-px flex h-14 w-8 shrink-0 items-center justify-end text-ink-3 hover:text-ink">
+          <span className="inline-block h-[7px] w-[7px] -rotate-45 border-b-[1.5px] border-r-[1.5px] border-current" />
+        </button>
+      )}
       {meta && <div className="hidden shrink-0 items-center pl-6 font-mono text-sm text-ink-3 2xl:flex">{meta}</div>}
     </div>
   );
@@ -319,26 +400,18 @@ export function Button({ children, variant = 'text', size = 'sm', className = ''
 }
 
 const TONE = {
-  good: { rule: 'border-brand', word: 'Passed', ink: 'text-brand' },
-  warn: { rule: 'border-warn', word: 'Inconclusive', ink: 'text-warn' },
-  bad: { rule: 'border-bad', word: 'Failed', ink: 'text-bad' },
-  info: { rule: 'border-rule-2', word: 'Note', ink: 'text-ink' },
+  good: { word: 'Passed', ink: 'text-brand' },
+  warn: { word: 'Inconclusive', ink: 'text-warn' },
+  bad: { word: 'Failed', ink: 'text-bad' },
+  info: { word: 'Note', ink: 'text-ink' },
 } as const;
 
-function ToneMark({ tone }: { tone: keyof typeof TONE }) {
-  // A small shape per tone, so state never rests on colour alone: a filled dot, a ring, a cross, a bar.
-  const c = 'currentColor';
-  return (
-    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" className={`mt-1.5 shrink-0 ${TONE[tone].ink}`}>
-      {tone === 'good' && <circle cx="6" cy="6" r="5" fill={c} />}
-      {tone === 'warn' && <circle cx="6" cy="6" r="4.4" fill="none" stroke={c} strokeWidth="1.6" />}
-      {tone === 'bad' && <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke={c} strokeWidth="1.8" strokeLinecap="round" />}
-      {tone === 'info' && <path d="M2 6h8" stroke={c} strokeWidth="1.6" strokeLinecap="round" />}
-    </svg>
-  );
-}
-
-/** A finding or message: a 2px rule in the tone's colour, a shape, and a lead word, never colour alone. */
+/**
+ * A finding or message, set like the Verdict tab: one calm sentence in ink with a 13px line
+ * under it, and no side bar or icon. The words carry the state. Status colour is kept for the
+ * few messages that are real problems (errors announced as alerts, or `flag`), and then only on
+ * the sentence itself.
+ */
 export function Notice({
   tone,
   title,
@@ -346,6 +419,7 @@ export function Notice({
   className = '',
   role,
   action,
+  flag = false,
 }: {
   tone: keyof typeof TONE;
   title?: string;
@@ -353,15 +427,16 @@ export function Notice({
   className?: string;
   role?: 'status' | 'alert';
   action?: ReactNode;
+  /** Colour the sentence in the tone's ink: only for a real problem the reader must act on. */
+  flag?: boolean;
 }) {
   const t = TONE[tone];
+  const ink = flag || role === 'alert' ? t.ink : 'text-ink';
   return (
-    <div role={role} className={`flex items-start gap-3 border-l-2 py-1 pl-4 ${t.rule} ${className}`}>
-      <ToneMark tone={tone} />
-      <p className="min-w-0 flex-1 text-ink-2">
-        <b className="font-semibold text-ink">{title ?? t.word}.</b> {children}
-      </p>
-      {action && <div className="flex shrink-0 flex-wrap items-center gap-4">{action}</div>}
+    <div role={role} className={`max-w-[48rem] ${className}`}>
+      <p className={`font-medium ${ink}`}>{title ?? t.word}.</p>
+      <p className="mt-1 text-sm text-ink-2">{children}</p>
+      {action && <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2">{action}</div>}
     </div>
   );
 }
@@ -371,13 +446,8 @@ export function Toast({ tone, title, children, onDismiss }: { tone: keyof typeof
   const t = TONE[tone];
   return (
     <div className="rise pointer-events-auto w-full max-w-[26rem] rounded border border-rule bg-paper-3 px-5 py-4 shadow-pop">
-      <div className={`flex items-start gap-3 border-l-2 pl-4 ${t.rule}`}>
-        <ToneMark tone={tone} />
-        <div className="min-w-0 flex-1">
-          <p className="font-semibold text-ink">{title}</p>
-          <p className="mt-1 text-sm text-ink-2">{children}</p>
-        </div>
-      </div>
+      <p className={`font-medium ${tone === 'bad' ? t.ink : 'text-ink'}`}>{title}</p>
+      <p className="mt-1 text-sm text-ink-2">{children}</p>
       <div className="mt-2 flex justify-end">
         <Button onClick={onDismiss} aria-label={`Dismiss: ${title}`} className="text-sm">
           Dismiss
@@ -474,7 +544,8 @@ export function Popover({
   useEffect(() => {
     if (!open) return;
     const el = ref.current;
-    const first = el?.querySelector<HTMLElement>('[data-autofocus], input, select, textarea, button, [tabindex="0"]');
+    // A field marked data-autofocus wins over whatever control comes first in the panel.
+    const first = el?.querySelector<HTMLElement>('[data-autofocus]') ?? el?.querySelector<HTMLElement>('input, select, textarea, button, [tabindex="0"]');
     first?.focus({ preventScroll: true });
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -622,7 +693,7 @@ export function TooltipBox({ title, rows }: { title: ReactNode; rows: { color?: 
   );
 }
 
-export function Legend({ items }: { items: { color: string; label: string; kind?: 'line' | 'rect' | 'dashed' | 'dot' | 'ring' }[] }) {
+export function Legend({ items }: { items: { color: string; label: string; kind?: 'line' | 'rect' | 'dashed' | 'dotted' | 'dot' | 'ring' }[] }) {
   return (
     <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-ink-2" aria-label="Legend">
       {items.map((it) => (
@@ -637,7 +708,14 @@ export function Legend({ items }: { items: { color: string; label: string; kind?
             <span
               aria-hidden="true"
               className="inline-block h-0.5 w-4"
-              style={{ background: it.kind === 'dashed' ? `repeating-linear-gradient(90deg, ${it.color} 0 4px, transparent 4px 7px)` : it.color }}
+              style={{
+                background:
+                  it.kind === 'dashed'
+                    ? `repeating-linear-gradient(90deg, ${it.color} 0 4px, transparent 4px 7px)`
+                    : it.kind === 'dotted'
+                      ? `repeating-linear-gradient(90deg, ${it.color} 0 2px, transparent 2px 4px)`
+                      : it.color,
+              }}
             />
           )}
           {it.label}
