@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import type { BacktestResult } from '../core/engine';
 import { barsPerYearOf, type Stats } from '../core/metrics';
 import { bootstrap, dailyReturns, probabilisticSharpe } from '../core/robust';
+import { unitOf } from '../core/timeframe';
 import { money, num, pct, signedPct } from '../lib/format';
 import summary from '../validation/results/summary.json';
 import { Panel } from './ui';
@@ -32,12 +33,39 @@ export function useReliability(result: BacktestResult, days: number[]) {
   }, [result, days]);
 }
 
-export function ReliabilityPanel({ stats, result, days }: { stats: Stats; result: BacktestResult; days: number[] }) {
+/** The least number of returns the bootstrap needs (see robust.ts). */
+const MIN_RETURNS = 60;
+
+/** Rough calendar length of the bootstrap's minimum and of one block, for each bar size. */
+const SPAN: Record<string, { min: string; block: string }> = {
+  '1d': { min: 'about three months', block: 'about a month' },
+  '1wk': { min: 'a little over a year', block: 'about five months' },
+  '1mo': { min: 'five years', block: 'a little under two years' },
+  '1h': { min: 'about two weeks of US trading hours', block: 'about three US trading days' },
+};
+
+/** How the bootstrap is described for a bar size: its minimum span, its blocks and what was checked. */
+export function bootstrapWords(interval: string | undefined, blockLength = summary.bootstrap.blockLength) {
+  const u = unitOf(interval);
+  const span = SPAN[interval ?? '1d'];
+  const daily = (interval ?? '1d') === '1d';
+  return {
+    minimum: `${MIN_RETURNS} ${u.many}${span ? ` (${span.min})` : ''}`,
+    blocks: `${blockLength} ${u.many}${span ? ` (${span.block})` : ''}`,
+    checked: daily
+      ? ''
+      : ` That check was run on daily returns only, so how well the ranges hold on ${u.label.toLowerCase()} bars has not been measured.`,
+  };
+}
+
+export function ReliabilityPanel({ stats, result, days, interval }: { stats: Stats; result: BacktestResult; days: number[]; interval?: string }) {
   const { boot, psr } = useReliability(result, days);
+  const u = unitOf(interval);
+  const words = bootstrapWords(interval, boot?.blockLength);
   if (!boot)
     return (
       <Panel title="How sure these numbers are">
-        <p className="text-sm text-ink-2">The selected range is too short to estimate how much these figures could vary. Ranges appear once the backtest covers at least three months.</p>
+        <p className="text-sm text-ink-2">The selected range is too short to estimate how much these figures could vary. Ranges appear once the backtest covers at least {words.minimum}.</p>
       </Panel>
     );
   const rows: [string, string, string, string][] = [
@@ -60,11 +88,11 @@ export function ReliabilityPanel({ stats, result, days }: { stats: Stats; result
   return (
     <Panel
       title="How sure these numbers are"
-      subtitle="Each figure is one draw from one history. The ranges show how much it could move if the same kind of days had come in a different order."
+      subtitle={`Each figure is one draw from one history. The ranges show how much it could move if the same kind of ${u.many} had come in a different order.`}
     >
-      <div className="scroll-thin overflow-x-auto">
+      <div className="scroll-thin overflow-x-auto" tabIndex={0} role="region" aria-label="Ranges of the headline figures, scrollable">
         <table className="w-full min-w-[560px] text-sm">
-          <caption className="sr-only">Headline figures with their ranges from resampling the daily returns</caption>
+          <caption className="sr-only">Headline figures with their ranges from resampling the strategy's returns per {u.one}</caption>
           <thead className="text-left text-ink-2">
             <tr className="border-b border-line">
               <th scope="col" className="py-2 pr-3 font-medium">
@@ -96,8 +124,9 @@ export function ReliabilityPanel({ stats, result, days }: { stats: Stats; result
         </table>
       </div>
       <p className="mt-3 text-sm leading-6 text-ink-2">
-        The ranges come from resampling the strategy's own daily returns {boot.samples} times in blocks of about a month, which keeps calm and stormy stretches together. On simulated markets with known
-        answers, ranges built this way held the true Sharpe ratio in {MEASURED.sharpeCoverage} or more of ten-year trials, a little short of the 90% they aim for. The drawdown range is a rougher guide.{' '}
+        The ranges come from resampling the strategy's own returns per {u.one} {boot.samples} times in blocks of {words.blocks}, which keeps calm and stormy stretches together. On simulated markets
+        with known answers, ranges built this way from daily returns held the true Sharpe ratio in {MEASURED.sharpeCoverage} or more of ten-year trials, a little short of the 90% they aim for.
+        {words.checked} The drawdown range is a rougher guide.{' '}
         <a className="link" href={VALIDATION_URL}>
           See how each statistic was checked
         </a>
@@ -111,17 +140,18 @@ export function ReliabilityPanel({ stats, result, days }: { stats: Stats; result
 const winMargin = (p: number, n: number) => (n > 0 ? 1.645 * Math.sqrt((p * (1 - p)) / n) : NaN);
 
 /** Every statistic with its value and a short, honest note on how far to trust it. */
-export function statisticsRows(stats: Stats, final: number): { name: string; value: string; note: string }[] {
+export function statisticsRows(stats: Stats, final: number, interval?: string): { name: string; value: string; note: string }[] {
   const m = winMargin(stats.winRate, stats.trades);
+  const u = unitOf(interval);
   return [
     { name: 'Final equity', value: money(final), note: 'Exact for this history, but a single history; see the ranges above.' },
     { name: 'Total return', value: signedPct(stats.totalReturn), note: 'Exact for this history; small changes to the rules or dates can move it a lot.' },
     { name: 'CAGR', value: pct(stats.cagr, 2), note: 'Uncertain by several points a year over a decade; see its range above.' },
-    { name: 'Volatility (annualized)', value: pct(stats.volatility), note: 'Fairly reliable: it is estimated from every day in the test.' },
+    { name: 'Volatility (annualized)', value: pct(stats.volatility), note: `Fairly reliable: it is estimated from every ${u.one} in the test.` },
     { name: 'Sharpe ratio', value: num(stats.sharpe), note: 'Noisy: over ten years its 90% range is often a full point wide.' },
-    { name: 'Sortino ratio', value: num(stats.sortino), note: 'Noisier than the Sharpe ratio, because it rests on the losing days only.' },
+    { name: 'Sortino ratio', value: num(stats.sortino), note: `Noisier than the Sharpe ratio, because it rests on the losing ${u.many} only.` },
     { name: 'Calmar ratio', value: num(stats.calmar), note: 'Fragile: it divides by the single worst drawdown.' },
-    { name: 'Max drawdown', value: pct(stats.maxDrawdown), note: 'One path’s worst fall; the same days in another order give a different figure.' },
+    { name: 'Max drawdown', value: pct(stats.maxDrawdown), note: `One path’s worst fall; the same ${u.many} in another order give a different figure.` },
     { name: 'Trades', value: String(stats.trades), note: 'Exact. Below 20 trades none of the tests can tell skill from luck.' },
     {
       name: 'Win rate',
@@ -140,7 +170,7 @@ export function statisticsRows(stats: Stats, final: number): { name: string; val
     {
       name: 't-test p-value, trades beat holding',
       value: num(stats.excessPValue, 3),
-      note: `Measures trades against holding the market for the same days. It fired on ${MEASURED.tExcess} of strategies with no edge at p < 0.05.`,
+      note: `Measures each trade against what holding the market made on average over the same number of ${u.many}. It fired on ${MEASURED.tExcess} of strategies with no edge at p < 0.05.`,
     },
     {
       name: 't-test p-value, trades above zero',

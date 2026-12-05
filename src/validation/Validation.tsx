@@ -197,7 +197,9 @@ export default function Validation() {
               histories and on the last 30% of real histories that no fitting step ever saw.
             </P>
             <P>
-              Choices made while building the checks were made on half of the 70 tickers, and the figures reported here come from the other half, which was held back until the end. Everything is
+              Choices made while building the checks were made on half of the 70 tickers, and the figures reported here come from the other half, which was held back until the end. The 70 were
+              picked in 2026 from markets that are large today, with no delisted or failed companies among them, so the absolute figures on real histories, such as Sharpe ratios on the last 30%,
+              are flattered by hindsight; read them for how the methods compare with each other, not as what a strategy would earn. Everything is
               reproducible with <code className="font-mono text-ink">npm run eval</code>; the method and the full tables are in VALIDATION.md in the{' '}
               <a className="link" href={REPO_URL}>
                 source repository

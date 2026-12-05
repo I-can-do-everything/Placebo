@@ -5,7 +5,7 @@ import type { Stats } from '../core/metrics';
 import type { SymbolBars } from '../lib/data';
 import type { Theme } from '../lib/theme';
 import { dayISO, money, num, pct, signedPct } from '../lib/format';
-import { barTime } from '../core/timeframe';
+import { barTime, unitOf } from '../core/timeframe';
 import { Button, Kpi, Notice, Panel } from './ui';
 import { EquityChart } from './Charts';
 import { ReliabilityPanel, statisticsRows } from './Reliability';
@@ -14,22 +14,25 @@ import type { PlaceboResult } from '../core/placebo';
 import type { Strategy } from '../core/strategy';
 
 /**
- * Finding on the t-test of trade returns against holding the market for the same days. The plain
+ * Finding on the t-test of trade returns against what holding the market made on average over the
+ * same number of bars (the window's average drift, not the market's return on the trade's own
+ * bars). The plain
  * "mean above zero" version fired on most strategies in a rising market, skill or not, so the
  * finding uses the market-adjusted one (see VALIDATION.md).
  */
-function significance(stats: Stats, label: string): Verdict {
+function significance(stats: Stats, label: string, interval?: string): Verdict {
+  const u = unitOf(interval);
   if (stats.trades < MIN_TRADES_TO_JUDGE) return tooFewTrades(stats.trades);
   if (stats.excessPValue < 0.05)
     return {
       tone: 'good',
       title: 'Trades beat holding the market',
-      text: `On average each trade made more than holding ${label} for the same number of days would have. A one-sided t-test puts the chance of that with no timing skill at p = ${num(stats.excessPValue, 3)}. Check it on unseen data on the Optimize tab before trusting it.`,
+      text: `On average each trade made more than holding ${label} would have made on average over the same number of ${u.many}. A one-sided t-test puts the chance of that with no timing skill at p = ${num(stats.excessPValue, 3)}. Check it on unseen data on the Optimize tab before trusting it.`,
     };
   return {
     tone: 'bad',
     title: 'Trades did not clearly beat holding the market',
-    text: `Measured against holding ${label} for the same days, the average trade could easily be noise (one-sided t-test, p = ${num(stats.excessPValue, 2)}).`,
+    text: `Measured against what holding ${label} made on average over the same number of ${u.many}, the average trade could easily be noise (one-sided t-test, p = ${num(stats.excessPValue, 2)}).`,
   };
 }
 
@@ -56,7 +59,7 @@ export function Results({
 }) {
   const vsHold = { totalReturn: stats.totalReturn, buyHoldReturn: stats.buyHoldReturn, symbol: label };
   const findings: Verdict[] =
-    stats.trades < MIN_TRADES_TO_JUDGE ? [tooFewTrades(stats.trades)] : [significance(stats, label), ...(placebo ? [placeboVerdict(placebo, vsHold)] : [])];
+    stats.trades < MIN_TRADES_TO_JUDGE ? [tooFewTrades(stats.trades)] : [significance(stats, label, bars.interval), ...(placebo ? [placeboVerdict(placebo, vsHold)] : [])];
   const final = result.equity[result.equity.length - 1];
   const from = dayISO(bars.d[result.start]);
   const to = dayISO(bars.d[result.end - 1]);
@@ -116,10 +119,10 @@ export function Results({
         <EquityChart bars={bars} result={result} initial={initial} theme={theme} />
       </Panel>
 
-      <ReliabilityPanel stats={stats} result={result} days={bars.d} />
+      <ReliabilityPanel stats={stats} result={result} days={bars.d} interval={bars.interval} />
 
       <Panel title="All statistics" subtitle="Each figure with a short note on how far to trust it." bodyClassName="">
-        <div className="scroll-thin overflow-x-auto">
+        <div className="scroll-thin overflow-x-auto" tabIndex={0} role="region" aria-label="All statistics table, scrollable">
           <table className="w-full min-w-[560px] text-sm">
             <caption className="sr-only">Every statistic of this backtest with a note on its reliability</caption>
             <thead className="bg-surface-2 text-left text-ink-2">
@@ -136,7 +139,7 @@ export function Results({
               </tr>
             </thead>
             <tbody>
-              {statisticsRows(stats, final).map((r) => (
+              {statisticsRows(stats, final, bars.interval).map((r) => (
                 <tr key={r.name} className="border-t border-line align-top">
                   <th scope="row" className="px-4 py-2 text-left font-normal text-ink-2">
                     {r.name}

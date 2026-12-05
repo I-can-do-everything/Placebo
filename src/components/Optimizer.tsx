@@ -40,8 +40,12 @@ const WF_FOLDS = 5;
 function OverfitPanel({ res, className }: { res: OptimizeResult; className?: string }) {
   const d = res.deflated;
   const p = res.pbo;
-  const dTone = !Number.isFinite(d.dsr) ? 'warn' : d.dsr >= 0.95 ? 'good' : d.dsr >= 0.5 ? 'warn' : 'bad';
-  const pTone = !p ? 'warn' : p.pbo < 0.25 ? 'good' : p.pbo < 0.5 ? 'warn' : 'bad';
+  // Neither check foretold which winners kept working on unseen data (VALIDATION.md), so neither
+  // earns a good or bad verdict. The deflated Sharpe ratio is calibrated against luck, so a low one
+  // is worth a warning; the overfitting probability did not tell winners apart at all, so it is
+  // shown as information only.
+  const dTone = Number.isFinite(d.dsr) && d.dsr < 0.5 ? 'warn' : 'info';
+  const pTone = 'info';
   return (
     <Panel title="Could the winner be luck?" subtitle={`The more settings a search tries, the better its best one looks by chance alone. These two checks allow for the ${res.runs} settings tried here.`} className={className}>
       <div className="grid gap-3 lg:grid-cols-2">
@@ -51,10 +55,10 @@ function OverfitPanel({ res, className }: { res: OptimizeResult; className?: str
             !Number.isFinite(d.dsr)
               ? 'Deflated Sharpe ratio not available'
               : d.dsr >= 0.95
-                ? 'Sharpe ratio survives the number of tries'
+                ? 'In-sample Sharpe ratio is above what luck would give'
                 : d.dsr >= 0.5
-                  ? 'Sharpe ratio is only partly explained by skill'
-                  : 'Sharpe ratio is what luck alone would give'
+                  ? 'In-sample Sharpe ratio is near what luck would give'
+                  : 'In-sample Sharpe ratio is what luck alone would give'
           }
         >
           {Number.isFinite(d.dsr)
@@ -90,7 +94,7 @@ function WalkForwardView({ wf, is, bars, xLabel, yLabel }: { wf: WalkForwardResu
         Traded this way, the {wf.folds.length} test stretches together returned {pct(wf.cagr)} a year with a Sharpe ratio of {num(wf.sharpe)} and a deepest fall of {pct(wf.maxDrawdown)}, against an
         in-sample Sharpe ratio of {num(is.sharpe)} for the single best setting. The walk-forward figure is the more realistic of the two, though both are rough guides to what comes next.
       </p>
-      <div className="scroll-thin overflow-x-auto">
+      <div className="scroll-thin overflow-x-auto" tabIndex={0} role="region" aria-label="Walk-forward folds table, scrollable">
         <table className="w-full min-w-[560px] text-sm">
           <caption className="sr-only">Walk-forward folds: fitting window, test window, chosen settings and test results</caption>
           <thead className="text-left text-ink-2">
