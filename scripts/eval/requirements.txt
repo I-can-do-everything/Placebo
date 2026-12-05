@@ -1,0 +1,6 @@
+# Reference implementations for the correctness check (scripts/eval/reference.py).
+# Install into a virtual environment: python3 -m venv .venv && .venv/bin/pip install -r scripts/eval/requirements.txt
+numpy>=2.0
+pandas>=2.2
+scipy>=1.13
+TA-Lib>=0.6

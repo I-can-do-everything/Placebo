@@ -7,23 +7,28 @@ import type { Theme } from '../lib/theme';
 import { dayISO, money, num, pct, signedPct } from '../lib/format';
 import { Button, Kpi, Notice, Panel } from './ui';
 import { EquityChart } from './Charts';
+import { ReliabilityPanel, statisticsRows } from './Reliability';
 import { MIN_TRADES_TO_JUDGE, PlaceboTest, placeboVerdict, tooFewTrades, type Verdict } from './PlaceboTest';
 import type { PlaceboResult } from '../core/placebo';
 import type { Strategy } from '../core/strategy';
 
-/** Finding on the t-test of mean trade return. */
-function significance(stats: Stats): Verdict {
+/**
+ * Finding on the t-test of trade returns against holding the market for the same days. The plain
+ * "mean above zero" version fired on most strategies in a rising market, skill or not, so the
+ * finding uses the market-adjusted one (see VALIDATION.md).
+ */
+function significance(stats: Stats, label: string): Verdict {
   if (stats.trades < MIN_TRADES_TO_JUDGE) return tooFewTrades(stats.trades);
-  if (stats.pValue < 0.05)
+  if (stats.excessPValue < 0.05)
     return {
       tone: 'good',
-      title: 'Mean trade return is above zero',
-      text: `A one-sided t-test puts the chance of seeing this average trade with no real edge at p = ${num(stats.pValue, 3)}. That is encouraging, but check it out-of-sample on the Optimize tab before trusting it.`,
+      title: 'Trades beat holding the market',
+      text: `On average each trade made more than holding ${label} for the same number of days would have. A one-sided t-test puts the chance of that with no timing skill at p = ${num(stats.excessPValue, 3)}. Check it on unseen data on the Optimize tab before trusting it.`,
     };
   return {
     tone: 'bad',
-    title: 'Mean trade return is not distinguishable from zero',
-    text: `A one-sided t-test gives p = ${num(stats.pValue, 2)}, so the average trade could easily be noise.`,
+    title: 'Trades did not clearly beat holding the market',
+    text: `Measured against holding ${label} for the same days, the average trade could easily be noise (one-sided t-test, p = ${num(stats.excessPValue, 2)}).`,
   };
 }
 
@@ -50,7 +55,7 @@ export function Results({
 }) {
   const vsHold = { totalReturn: stats.totalReturn, buyHoldReturn: stats.buyHoldReturn, symbol: label };
   const findings: Verdict[] =
-    stats.trades < MIN_TRADES_TO_JUDGE ? [tooFewTrades(stats.trades)] : [significance(stats), ...(placebo ? [placeboVerdict(placebo, vsHold)] : [])];
+    stats.trades < MIN_TRADES_TO_JUDGE ? [tooFewTrades(stats.trades)] : [significance(stats, label), ...(placebo ? [placeboVerdict(placebo, vsHold)] : [])];
   const final = result.equity[result.equity.length - 1];
   const from = dayISO(bars.d[result.start]);
   const to = dayISO(bars.d[result.end - 1]);
@@ -110,40 +115,38 @@ export function Results({
         <EquityChart bars={bars} result={result} initial={initial} theme={theme} />
       </Panel>
 
-      <Panel title="All statistics">
-        <dl className="grid gap-x-8 sm:grid-cols-2 xl:grid-cols-3">
-          {(
-            [
-              ['Final equity', money(final)],
-              ['Total return', signedPct(stats.totalReturn)],
-              ['CAGR', pct(stats.cagr, 2)],
-              ['Volatility (annualized)', pct(stats.volatility)],
-              ['Sharpe ratio', num(stats.sharpe)],
-              ['Sortino ratio', num(stats.sortino)],
-              ['Calmar ratio', num(stats.calmar)],
-              ['Max drawdown', pct(stats.maxDrawdown)],
-              ['Trades', String(stats.trades)],
-              ['Win rate', pct(stats.winRate)],
-              ['Average win', signedPct(stats.avgWin, 2)],
-              ['Average loss', signedPct(stats.avgLoss, 2)],
-              ['Payoff ratio', num(stats.payoff)],
-              ['Profit factor', num(stats.profitFactor)],
-              ['Best trade', signedPct(stats.bestTrade)],
-              ['Worst trade', signedPct(stats.worstTrade)],
-              ['Longest losing streak', String(stats.maxConsecLosses)],
-              ['Average bars held', num(stats.avgBars, 1)],
-              ['Time in market', pct(stats.exposure)],
-              ['t-test p-value', num(stats.pValue, 3)],
-              ['Buy and hold CAGR', pct(stats.buyHoldCagr, 2)],
-              ['Buy and hold max drawdown', pct(stats.buyHoldMaxDrawdown)],
-            ] as const
-          ).map(([k, v]) => (
-            <div key={k} className="flex justify-between gap-4 border-b border-line py-2 text-sm">
-              <dt className="text-ink-2">{k}</dt>
-              <dd className="font-mono text-ink">{v}</dd>
-            </div>
-          ))}
-        </dl>
+      <ReliabilityPanel stats={stats} result={result} days={bars.d} />
+
+      <Panel title="All statistics" subtitle="Each figure with a short note on how far to trust it." bodyClassName="">
+        <div className="scroll-thin overflow-x-auto">
+          <table className="w-full min-w-[560px] text-sm">
+            <caption className="sr-only">Every statistic of this backtest with a note on its reliability</caption>
+            <thead className="bg-surface-2 text-left text-ink-2">
+              <tr>
+                <th scope="col" className="px-4 py-2 font-medium">
+                  Statistic
+                </th>
+                <th scope="col" className="px-4 py-2 text-right font-medium">
+                  Value
+                </th>
+                <th scope="col" className="px-4 py-2 font-medium">
+                  How reliable it is
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {statisticsRows(stats, final).map((r) => (
+                <tr key={r.name} className="border-t border-line align-top">
+                  <th scope="row" className="px-4 py-2 text-left font-normal text-ink-2">
+                    {r.name}
+                  </th>
+                  <td className="whitespace-nowrap px-4 py-2 text-right font-mono text-ink">{r.value}</td>
+                  <td className="px-4 py-2 text-ink-2">{r.note}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </Panel>
     </div>
   );
@@ -158,6 +161,7 @@ const REASON: Record<Trade['reason'], string> = {
   trailing: 'Trailing stop',
   time: 'Time limit',
   end: 'End of data',
+  ruin: 'Equity wiped out',
 };
 
 export function TradesTable({ bars, result }: { bars: SymbolBars; result: BacktestResult }) {

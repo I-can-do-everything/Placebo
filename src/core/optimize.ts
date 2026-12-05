@@ -4,7 +4,9 @@
  * evaluated on the untouched out-of-sample window, which is the number that matters.
  */
 import { runBacktest, type Bars } from './engine';
-import { computeStats, type ObjectiveKey, type Stats } from './metrics';
+import { barsPerYearOf, computeStats, type ObjectiveKey, type Stats } from './metrics';
+import { dailyReturns, deflatedSharpe, maxDrawdownOf, pbo, sharpeOf, cagrOf, type PboResult } from './robust';
+import { mean, sd } from './stats';
 import { SeriesCache, type ParamRef, type Strategy } from './strategy';
 
 export interface Axis {
@@ -32,6 +34,13 @@ export interface OptimizeResult {
   /** Share of all parameter combinations with a positive in-sample return. */
   profitableShare: number;
   runs: number;
+  /**
+   * Deflated Sharpe ratio of the in-sample winner: the probability that its true Sharpe ratio is
+   * above the best one `trials` settings with no skill would reach by luck. NaN when undefined.
+   */
+  deflated: { dsr: number; trials: number; benchmarkAnnual: number };
+  /** Probability of backtest overfitting across the grid (null for grids under 2 settings or short windows). */
+  pbo: PboResult | null;
 }
 
 export function axisValues(from: number, to: number, step: number, maxPoints = 25): number[] {
@@ -95,6 +104,7 @@ export async function optimize(
   const ys = opts.y ? opts.y.values : [null];
   const total = opts.x.values.length * ys.length;
   const cells: GridCell[] = [];
+  const cellReturns: number[][] = [];
   const minTrades = opts.minTrades ?? 3;
   let done = 0;
   for (const yv of ys) {
@@ -105,6 +115,7 @@ export async function optimize(
       const r = runBacktest(bars, s, { start: opts.start, end: split, cache });
       const st = computeStats(r, bars.d);
       cells.push({ x: xv, y: yv, score: score(st, opts.objective, minTrades), stats: st });
+      cellReturns.push(dailyReturns(r.equity));
       done++;
       if (done % 8 === 0) {
         opts.onProgress?.(done, total);
@@ -135,6 +146,13 @@ export async function optimize(
   const stability =
     neighbours.length && best.score > 0 ? Math.max(0, Math.min(1, neighbours.reduce((a, b) => a + b, 0) / neighbours.length / best.score)) : 0;
 
+  const perYear = barsPerYearOf(bars.d, opts.start, split);
+  const bestIndex = cells.indexOf(best);
+  const trialSharpes = cellReturns.map((r) => (sd(r) > 0 ? mean(r) / sd(r) : NaN));
+  const d = deflatedSharpe(cellReturns[bestIndex], trialSharpes);
+  const deflated = { dsr: d.dsr, trials: d.trials, benchmarkAnnual: d.benchmark * Math.sqrt(perYear) };
+  const overfit = cells.length >= 2 ? pbo(cellReturns) : null;
+
   const oos = split < opts.end - 1 ? computeStats(runBacktest(bars, bestStrategy, { start: split, end: opts.end, cache }), bars.d) : null;
 
   return {
@@ -147,6 +165,102 @@ export async function optimize(
     outOfSample: oos,
     stability,
     profitableShare: cells.filter((c) => c.stats.totalReturn > 0).length / cells.length,
+    runs: total,
+    deflated,
+    pbo: overfit,
+  };
+}
+
+export interface WalkForwardFold {
+  trainStart: number;
+  /** Exclusive; also the first bar of the test window. */
+  trainEnd: number;
+  testEnd: number;
+  x: number;
+  y: number | null;
+  /** Objective score of the chosen setting on its training window. */
+  trainScore: number;
+  test: Stats;
+}
+
+export interface WalkForwardResult {
+  folds: WalkForwardFold[];
+  /** Daily returns of the test windows, one after another. */
+  returns: number[];
+  /** Statistics of the stitched test windows, which no fitting ever saw. */
+  sharpe: number;
+  cagr: number;
+  maxDrawdown: number;
+  totalReturn: number;
+  runs: number;
+}
+
+/**
+ * Anchored walk-forward optimization. The window is cut into `folds + 1` equal parts. For each
+ * fold the grid is fitted on everything before the part and the winner is traded on that part
+ * only, so every test day comes after the data its settings were chosen on. Each test window
+ * starts flat. The stitched test windows estimate what re-optimizing on a schedule would have
+ * delivered, which on the evaluation universe was far closer to the later held-out result than
+ * the in-sample winner's own figure (VALIDATION.md).
+ */
+export async function walkForward(
+  bars: Bars,
+  strategy: Strategy,
+  opts: {
+    x: Axis;
+    y?: Axis | null;
+    objective: ObjectiveKey;
+    start: number;
+    end: number;
+    folds?: number;
+    minTrades?: number;
+    onProgress?: (done: number, total: number) => void;
+    signal?: { cancelled: boolean };
+  },
+): Promise<WalkForwardResult | null> {
+  const K = opts.folds ?? 5;
+  const len = opts.end - opts.start;
+  if (K < 1 || len < (K + 1) * 40) return null;
+  const cache = new SeriesCache(bars);
+  const cut = (i: number) => opts.start + Math.round((i * len) / (K + 1));
+  const ys = opts.y ? opts.y.values : [null];
+  const perFold = opts.x.values.length * ys.length;
+  const total = perFold * K;
+  const minTrades = opts.minTrades ?? 3;
+  const folds: WalkForwardFold[] = [];
+  const returns: number[] = [];
+  let done = 0;
+  for (let k = 1; k <= K; k++) {
+    const trainEnd = cut(k);
+    const testEnd = cut(k + 1);
+    let best: { x: number; y: number | null; score: number; s: Strategy } | null = null;
+    for (const yv of ys)
+      for (const xv of opts.x.values) {
+        if (opts.signal?.cancelled) throw new Error('cancelled');
+        let s = opts.x.ref.set(strategy, xv);
+        if (opts.y && yv != null) s = opts.y.ref.set(s, yv);
+        const st = computeStats(runBacktest(bars, s, { start: opts.start, end: trainEnd, cache }), bars.d);
+        const sc = score(st, opts.objective, minTrades);
+        if (!best || sc > best.score) best = { x: xv, y: yv, score: sc, s };
+        done++;
+        if (done % 8 === 0) {
+          opts.onProgress?.(done, total);
+          await new Promise((res) => setTimeout(res, 0));
+        }
+      }
+    const r = runBacktest(bars, best!.s, { start: trainEnd, end: testEnd, cache });
+    returns.push(...dailyReturns(r.equity));
+    folds.push({ trainStart: opts.start, trainEnd, testEnd, x: best!.x, y: best!.y, trainScore: best!.score, test: computeStats(r, bars.d) });
+  }
+  opts.onProgress?.(total, total);
+  const perYear = barsPerYearOf(bars.d, opts.start, opts.end);
+  return {
+    folds,
+    returns,
+    sharpe: sharpeOf(returns, perYear),
+    cagr: cagrOf(returns, perYear),
+    maxDrawdown: maxDrawdownOf(returns),
+    totalReturn: returns.reduce((e, r) => e * (1 + r), 1) - 1,
     runs: total,
   };
 }

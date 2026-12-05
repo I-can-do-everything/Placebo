@@ -4,6 +4,8 @@ import { histogram, placeboTest, type PlaceboResult } from '../core/placebo';
 import type { Strategy } from '../core/strategy';
 import { num, pct, signedPct } from '../lib/format';
 import { Legend, Notice, Panel, TooltipBox, ViewToggle } from './ui';
+import { MEASURED, VALIDATION_URL } from './Reliability';
+import summary from '../validation/results/summary.json';
 
 export const PLACEBO_RUNS = 500;
 
@@ -161,7 +163,13 @@ export function PlaceboTest({
             <span>{signedPct(hi, 0)}</span>
           </div>
           <figcaption className="mt-2 text-sm text-ink-2">
-            The median placebo run returned {signedPct(median, 1)} and your strategy returned {signedPct(p.actual, 1)}, which is better than {pct(p.beat, 0)} of the {PLACEBO_RUNS} runs.
+            The median placebo run returned {signedPct(median, 1)} and your strategy returned {signedPct(p.actual, 1)}, which is better than {pct(p.beat, 0)} of the {PLACEBO_RUNS} runs. On{' '}
+            {summary.tickers} tickers held back for checking, this test flagged {MEASURED.placebo} of strategies with no edge at p &lt; 0.05, where a well-calibrated test would flag 5%.
+            {strategy.risk.takeProfitPct != null && strategy.risk.stopLossPct == null && ` With a take profit and no stop loss, as here, it flagged ${MEASURED.placeboTarget}, so treat a result near the line with extra care.`}{' '}
+            <a className="link" href={VALIDATION_URL}>
+              How it was checked
+            </a>
+            .
           </figcaption>
         </figure>
       ) : (

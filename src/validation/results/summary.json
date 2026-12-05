@@ -1,0 +1,76 @@
+{
+ "generated": "2026-12-05",
+ "tickers": 35,
+ "placebo": {
+  "falseAlarms": {
+   "rate": 0.0470017,
+   "n": 1234
+  },
+  "candidateFalseAlarms": {
+   "rate": 0.0615883,
+   "n": 1234
+  },
+  "powerAtEdge30": 0.457143,
+  "powerAtEdge20": 0.285714,
+  "targetFalseAlarms": {
+   "rate": 0.0733333,
+   "n": 150
+  }
+ },
+ "tTest": {
+  "raw": {
+   "rate": 0.188007,
+   "n": 1234
+  },
+  "excess": {
+   "rate": 0.034846,
+   "n": 1234
+  }
+ },
+ "bootstrap": {
+  "blockLength": 20,
+  "sharpeCoverage": 0.866667,
+  "cagrCoverage": 0.886667,
+  "drawdownCoverage": 0.68
+ },
+ "deflated": {
+  "naive": 0.208163,
+  "deflated": 0.00816327,
+  "searches": 245
+ },
+ "walkForward": {
+  "inSampleWinner": {
+   "n": 245,
+   "bias": 0.230617,
+   "mae": 0.438303,
+   "spearman": -0.034343
+  },
+  "walkForward": {
+   "n": 245,
+   "bias": -0.074019,
+   "mae": 0.456375,
+   "spearman": -0.0022489
+  }
+ },
+ "pbo": {
+  "n": 245,
+  "meanPbo": 0.513784,
+  "high": {
+   "n": 123,
+   "winnerBelowMedian": 0.422764,
+   "meanRank": 0.544885
+  },
+  "low": {
+   "n": 122,
+   "winnerBelowMedian": 0.516393,
+   "meanRank": 0.501195
+  },
+  "spearmanPboVsRank": 0.0526491
+ },
+ "correctness": {
+  "series": 71,
+  "maxRelSteady": 8.43207e-7,
+  "trades": 197522,
+  "engineMismatches": 0
+ }
+}

@@ -543,7 +543,11 @@ export default function App() {
         <div className="mx-auto max-w-[1600px] space-y-2 px-3 py-6 text-sm text-ink-2 sm:px-4">
           <BuiltBy />
           <p>
-            Placebo is an educational tool, not investment advice. Backtests are hypothetical, past performance does not predict future results, and market data comes from Yahoo Finance as is.
+            Placebo is an educational tool, not investment advice. Backtests are hypothetical, past performance does not predict future results, and market data comes from Yahoo Finance as is.{' '}
+            <a className="link" href="/validation/">
+              How the numbers were checked
+            </a>
+            .
           </p>
         </div>
       </footer>

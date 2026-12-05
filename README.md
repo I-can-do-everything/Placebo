@@ -46,8 +46,11 @@ Placebo gets the details right by default:
 - **No look-ahead:** signals evaluate on the bar's close and orders fill at the **next open**.
 - **Real costs:** commission and slippage on every fill.
 - **Intrabar risk management:** stops and targets check the bar's high and low, and a gap through a stop fills at the open. If the stop and target both hit in one bar, the stop wins.
+- **Ties are ties:** rule comparisons treat two values that agree to ten significant digits as equal, so a signal never depends on the last binary digit of a rounding error.
+- **No free lunch on shorts:** a short whose losses use up all the capital is closed at that day's close, as a margin call would, and an account with nothing left opens no more trades.
 - **Total-return data:** OHLC is dividend- and split-adjusted.
-- **Honesty checks:** a t-test on trade returns warns when results are indistinguishable from luck, and the optimizer reports **out-of-sample** performance, parameter stability, and whether you'd have beaten buy-and-hold.
+- **Honesty checks:** a t-test asks whether trades beat holding the market for the same days, 90% ranges show how far the CAGR and Sharpe ratio could move (with a rougher range for the drawdown), and the optimizer reports **out-of-sample** performance, the deflated Sharpe ratio, the probability of backtest overfitting and an optional walk-forward check.
+- **Checked, not assumed:** every indicator and every trade is checked against TA-Lib and a separately written engine on 70 tickers, and every test was run on thousands of strategies with no edge to measure its false-alarm rate. See [VALIDATION.md](VALIDATION.md) or `/validation/` on the site.
 
 ## The placebo test
 
@@ -89,11 +92,12 @@ npm install
 npm run dev     # landing page at http://localhost:5173/, the backtester at /app/ (live tickers work in dev too)
 npm test        # indicator, engine, optimizer, link validation, CSV and /api/bars tests
 npm run build   # static site in dist/
+npm run eval    # the validation harness (downloads 70 tickers into .cache/, about 30 minutes); see VALIDATION.md
 ```
 
-The site has two pages. The landing page at `/` explains the tool and shows a live placebo test computed
-in the browser, and the backtester itself lives at `/app/`. Both are built by Vite as separate entry points
-(`index.html` and `app/index.html`). Links shared before the move, which look like `/#s=SPY&q=...`, are
+The site has three pages. The landing page at `/` explains the tool and shows a live placebo test computed
+in the browser, the backtester itself lives at `/app/`, and `/validation/` shows how every statistic was checked.
+They are built by Vite as separate entry points (`index.html`, `app/index.html` and `validation/index.html`). Links shared before the move, which look like `/#s=SPY&q=...`, are
 forwarded to `/app/` with their hash and query intact by `public/forward.js` before the landing page paints.
 Only URLs whose `q=` decodes to a strategy are forwarded, so tracking parameters that social sites add (such as
 `?s=20`) leave visitors on the landing page.
@@ -101,8 +105,8 @@ Only URLs whose `q=` decodes to a strategy are forwarded, so tracking parameters
 ## Deploy for free
 
 The site is static, plus one optional function (`/api/bars`) for tickers that aren't bundled. The build
-writes `dist/index.html` (landing) and `dist/app/index.html` (backtester); both hosts serve directory index
-files directly, so no rewrites are needed.
+writes `dist/index.html` (landing), `dist/app/index.html` (backtester) and `dist/validation/index.html`; both
+hosts serve directory index files directly, so no rewrites are needed.
 
 - **Vercel:** import the repo. Vite is auto-detected, and `api/bars.ts` becomes a Vercel Function. Security and cache headers come from `vercel.json`.
 - **Cloudflare Pages:** connect the repo with build command `npm run build` and output `dist`. `functions/api/bars.ts` becomes a Pages Function, and `public/_headers` sets the same headers as `vercel.json`. You can also run `npm run build && npx wrangler pages deploy`.
@@ -159,11 +163,15 @@ src/core/          framework-free TypeScript, fully unit-tested
   indicators.ts    22 indicators + registry (params, outputs, pane, levels)
   strategy.ts      rule model, evaluation, linked tunable params, templates
   engine.ts        bar-by-bar execution engine (next-open fills, intrabar stops)
-  metrics.ts       performance statistics + significance test
+  metrics.ts       performance statistics + significance tests
+  stats.ts         distribution functions (normal, Student t), moments, seeded random numbers
+  robust.ts        bootstrap ranges, probabilistic and deflated Sharpe ratio, probability of backtest overfitting
   placebo.ts       placebo test against random entries with matched exposure
-  optimize.ts      grid search with in-sample / out-of-sample validation
+  optimize.ts      grid search with in-sample / out-of-sample validation, and walk-forward optimization
 src/components/    React UI (rule builder, charts, results, optimizer)
 src/landing/       landing page
+src/validation/    validation page and the compact results it shows (results/*.json, written by npm run eval)
+scripts/eval/      the validation harness: data download, Python reference check, calibration and overfitting studies
 src/index.css      design tokens for the light and dark themes (colors, type scale, radii)
 public/theme.js    sets the theme before first paint; public/forward.js forwards old share links to /app/
 server/yahoo.ts    shared OHLCV fetcher for both serverless adapters and the dev server
@@ -181,7 +189,6 @@ console.log(computeStats(result, bars.d));
 
 ## Roadmap ideas
 - Multi-symbol portfolio backtests and rotation strategies
-- Walk-forward optimization (rolling windows)
 - Intraday timeframes
 - Web Worker for large optimizations
 

@@ -141,6 +141,9 @@ export default function Landing() {
             <a href="#method" className="rounded-md px-3 py-2 text-sm font-medium text-ink-2 hover:bg-surface-2 hover:text-ink">
               Method and limits
             </a>
+            <a href="/validation/" className="rounded-md px-3 py-2 text-sm font-medium text-ink-2 hover:bg-surface-2 hover:text-ink">
+              Validation
+            </a>
             <a href={REPO_URL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium text-ink-2 hover:bg-surface-2 hover:text-ink">
               <Code2 size={15} aria-hidden="true" /> Source
             </a>
@@ -231,9 +234,14 @@ export default function Landing() {
                   the stop wins. Prices are adjusted for splits and dividends, so buy and hold is a total-return benchmark.
                 </p>
                 <p>
-                  Two checks guard against luck. A one-sided t-test asks whether the average trade is distinguishable from zero. The placebo test keeps your number of trades, their holding
-                  periods, side, size and costs and moves only the entry dates, 500 times; its p-value is the share of those random runs that did at least as well as you, and it makes no
-                  assumption about how returns are distributed.
+                  Two checks guard against luck. A one-sided t-test asks whether the average trade beat holding the market for the same number of days. The placebo test keeps your number of
+                  trades, their holding periods, side, size and costs and moves only the entry dates, 500 times; its p-value is the share of those random runs that did at least as well as you,
+                  and it makes no assumption about how returns are distributed. Both were run on thousands of strategies with no edge to check that they raise a false alarm about 5% of the
+                  time, and the indicators and trade accounting were checked against TA-Lib and a separately written engine;{' '}
+                  <a className="link" href="/validation/">
+                    the validation page
+                  </a>{' '}
+                  has the numbers.
                 </p>
               </div>
               <div className="space-y-4 text-base leading-7 text-ink-2">

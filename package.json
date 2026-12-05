@@ -11,7 +11,8 @@
     "preview": "vite preview",
     "typecheck": "tsc",
     "test": "vitest run",
-    "data": "tsx scripts/fetch-data.ts"
+    "data": "tsx scripts/fetch-data.ts",
+    "eval": "tsx scripts/eval/run.ts"
   },
   "keywords": [
     "backtesting",

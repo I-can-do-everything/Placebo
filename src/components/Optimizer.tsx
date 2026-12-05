@@ -1,13 +1,14 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Play, Square } from 'lucide-react';
 import { tunableParams, type ParamRef, type Strategy } from '../core/strategy';
-import { optimize, planAxis, type AxisPlan, type OptimizeResult } from '../core/optimize';
+import { optimize, planAxis, walkForward, type AxisPlan, type OptimizeResult, type WalkForwardResult } from '../core/optimize';
 import { OBJECTIVES, type ObjectiveKey, type Stats } from '../core/metrics';
 import type { SymbolBars } from '../lib/data';
 import type { Theme } from '../lib/theme';
 import { dayISO, num, pct } from '../lib/format';
 import { Button, Field, Notice, NumberInput, Panel, inputCls, selectCls } from './ui';
 import { chartColors } from './Charts';
+import { MEASURED, VALIDATION_URL } from './Reliability';
 
 const hexRgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 const luminance = ([r, g, b]: number[]) => {
@@ -31,6 +32,108 @@ function makeDiverging() {
     const rgb = mid.map((m, i) => Math.round(m + (to[i] - m) * t));
     return { bg: `rgb(${rgb.join(',')})`, fg: luminance(rgb) > 0.179 ? '#000000' : '#ffffff' }; // pure black or white always clears 4.5:1
   };
+}
+
+const WF_FOLDS = 5;
+
+/** Deflated Sharpe ratio and probability of backtest overfitting, written as findings. */
+function OverfitPanel({ res, className }: { res: OptimizeResult; className?: string }) {
+  const d = res.deflated;
+  const p = res.pbo;
+  const dTone = !Number.isFinite(d.dsr) ? 'warn' : d.dsr >= 0.95 ? 'good' : d.dsr >= 0.5 ? 'warn' : 'bad';
+  const pTone = !p ? 'warn' : p.pbo < 0.25 ? 'good' : p.pbo < 0.5 ? 'warn' : 'bad';
+  return (
+    <Panel title="Could the winner be luck?" subtitle={`The more settings a search tries, the better its best one looks by chance alone. These two checks allow for the ${res.runs} settings tried here.`} className={className}>
+      <div className="grid gap-3 lg:grid-cols-2">
+        <Notice
+          tone={dTone}
+          title={
+            !Number.isFinite(d.dsr)
+              ? 'Deflated Sharpe ratio not available'
+              : d.dsr >= 0.95
+                ? 'Sharpe ratio survives the number of tries'
+                : d.dsr >= 0.5
+                  ? 'Sharpe ratio is only partly explained by skill'
+                  : 'Sharpe ratio is what luck alone would give'
+          }
+        >
+          {Number.isFinite(d.dsr)
+            ? `If none of the ${d.trials} settings${d.trials < res.runs ? ` that traded (${res.runs - d.trials} never did)` : ''} had any skill, the best would be expected to reach an annualized Sharpe ratio of about ${num(d.benchmarkAnnual)} in-sample by chance. The deflated Sharpe ratio puts the chance that the winner's true Sharpe ratio is above that at ${pct(d.dsr, 0)}; 95% or more is the usual bar.`
+            : 'The winning settings have too few returns to judge.'}
+        </Notice>
+        <Notice
+          tone={pTone}
+          title={!p ? 'Probability of overfitting not available' : p.pbo < 0.25 ? 'The winner mostly kept its lead within this history' : p.pbo < 0.5 ? 'The winner sometimes lost its lead within this history' : 'The winner often lost its lead within this history'}
+        >
+          {p
+            ? `The in-sample years were split in half ${p.splits.toLocaleString()} different ways. In ${pct(p.pbo, 0)} of them the setting that did best on one half ranked in the bottom half of all settings on the other. That share is the probability of backtest overfitting; 50% is a coin flip.`
+            : 'This needs at least two settings and a few months of in-sample data.'}
+        </Notice>
+      </div>
+      <p className="mt-3 text-sm leading-6 text-ink-2">
+        On shuffled price histories where no setting can have an edge, the plain probability that the winner's Sharpe ratio is above zero passed {MEASURED.naive} of searches at 95%; the deflated
+        version passed {MEASURED.deflated}. On later, unseen stretches of real histories, neither check foretold which winners would keep working, so read them as warnings about luck rather than
+        forecasts.{' '}
+        <a className="link" href={VALIDATION_URL}>
+          See the validation
+        </a>
+        .
+      </p>
+    </Panel>
+  );
+}
+
+function WalkForwardView({ wf, is, bars, xLabel, yLabel }: { wf: WalkForwardResult; is: Stats; bars: SymbolBars; xLabel: string; yLabel: string }) {
+  return (
+    <div className="space-y-3">
+      <p className="text-sm leading-6 text-ink">
+        Traded this way, the {wf.folds.length} test stretches together returned {pct(wf.cagr)} a year with a Sharpe ratio of {num(wf.sharpe)} and a deepest fall of {pct(wf.maxDrawdown)}, against an
+        in-sample Sharpe ratio of {num(is.sharpe)} for the single best setting. The walk-forward figure is the more realistic of the two, though both are rough guides to what comes next.
+      </p>
+      <div className="scroll-thin overflow-x-auto">
+        <table className="w-full min-w-[560px] text-sm">
+          <caption className="sr-only">Walk-forward folds: fitting window, test window, chosen settings and test results</caption>
+          <thead className="text-left text-ink-2">
+            <tr className="border-b border-ink">
+              <th scope="col" className="py-1.5 pr-3 font-medium">
+                Fitted on
+              </th>
+              <th scope="col" className="py-1.5 pr-3 font-medium">
+                Traded on
+              </th>
+              <th scope="col" className="py-1.5 pr-3 font-medium">
+                Chosen settings
+              </th>
+              <th scope="col" className="py-1.5 pr-3 text-right font-medium">
+                Sharpe
+              </th>
+              <th scope="col" className="py-1.5 text-right font-medium">
+                Return
+              </th>
+            </tr>
+          </thead>
+          <tbody className="font-mono">
+            {wf.folds.map((f) => (
+              <tr key={f.trainEnd} className="border-b border-line last:border-0">
+                <td className="py-1.5 pr-3">
+                  {dayISO(bars.d[f.trainStart]).slice(0, 7)} to {dayISO(bars.d[f.trainEnd - 1]).slice(0, 7)}
+                </td>
+                <td className="py-1.5 pr-3">
+                  {dayISO(bars.d[f.trainEnd]).slice(0, 7)} to {dayISO(bars.d[f.testEnd - 1]).slice(0, 7)}
+                </td>
+                <td className="py-1.5 pr-3 font-sans text-ink-2">
+                  {xLabel} {f.x}
+                  {f.y != null ? `, ${yLabel} ${f.y}` : ''}
+                </td>
+                <td className="py-1.5 pr-3 text-right">{num(f.test.sharpe)}</td>
+                <td className="py-1.5 text-right">{pct(f.test.totalReturn)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
 }
 
 interface AxisState {
@@ -57,6 +160,8 @@ export function Optimizer({ bars, strategy, start, end, onApply, theme }: { bars
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState(0);
   const [res, setRes] = useState<OptimizeResult | null>(null);
+  const [wf, setWf] = useState<{ result: WalkForwardResult | null; key: string } | null>(null);
+  const [wfRunning, setWfRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [announce, setAnnounce] = useState('');
   const cancel = useRef({ cancelled: false });
@@ -69,11 +174,15 @@ export function Optimizer({ bars, strategy, start, end, onApply, theme }: { bars
     setX((prev) => (prev && refs.some((r) => r.id === prev.id) ? prev : suggest(refs[0].id)));
     setY((prev) => (prev && refs.some((r) => r.id === prev.id) ? prev : refs[1] ? suggest(refs[1].id) : null));
     setRes(null);
+    setWf(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sig]);
 
   // A sweep belongs to one market and date range; drop it when either changes.
-  useEffect(() => setRes(null), [bars, start, end]);
+  useEffect(() => {
+    setRes(null);
+    setWf(null);
+  }, [bars, start, end]);
 
   const diverging = useMemo(() => makeDiverging(), [theme]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -128,6 +237,36 @@ export function Optimizer({ bars, strategy, start, end, onApply, theme }: { bars
       setRunning(false);
     }
   };
+
+  const wfKey = JSON.stringify([x, y, objective, minTrades, xVals, yVals]);
+  const runWalkForward = async () => {
+    setWfRunning(true);
+    setError(null);
+    setProgress(0);
+    setAnnounce(`Running a walk-forward check with ${total * WF_FOLDS} backtests.`);
+    cancel.current = { cancelled: false };
+    try {
+      const r = await walkForward(bars, strategy, {
+        x: { ref: refs.find((r) => r.id === x.id)!, values: xVals },
+        y: y && yVals ? { ref: refs.find((r) => r.id === y.id)!, values: yVals } : null,
+        objective,
+        start,
+        end,
+        folds: WF_FOLDS,
+        minTrades,
+        onProgress: (d, t) => setProgress(d / t),
+        signal: cancel.current,
+      });
+      setWf({ result: r, key: wfKey });
+      setAnnounce(r ? `Walk-forward check finished. Sharpe ratio across the test stretches ${num(r.sharpe)}.` : 'The range is too short for a walk-forward check.');
+    } catch (e) {
+      if ((e as Error).message !== 'cancelled') setError((e as Error).message);
+      setAnnounce((e as Error).message === 'cancelled' ? 'Walk-forward check stopped.' : '');
+    } finally {
+      setWfRunning(false);
+    }
+  };
+  const busy = running || wfRunning;
 
   const maxAbs = res ? Math.max(...res.cells.filter((c) => Number.isFinite(c.score)).map((c) => Math.abs(c.score)), 1e-9) : 1;
   const verdict = ((): { tone: 'good' | 'warn' | 'bad'; title: string; text: string } | null => {
@@ -194,7 +333,7 @@ export function Optimizer({ bars, strategy, start, end, onApply, theme }: { bars
           </div>
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4">
-          {running ? (
+          {busy ? (
             <Button onClick={() => (cancel.current.cancelled = true)}>
               <Square size={14} aria-hidden="true" /> Stop
             </Button>
@@ -203,20 +342,20 @@ export function Optimizer({ bars, strategy, start, end, onApply, theme }: { bars
               <Play size={14} aria-hidden="true" /> {blocked ? 'Run the sweep' : `Run ${total} backtests`}
             </Button>
           )}
-          {!running && blocked && (
+          {!busy && blocked && (
             <span id={ids.blocked} className="text-sm text-bad">
               {blocked}
             </span>
           )}
-          {running && (
+          {busy && (
             <div className="flex min-w-48 flex-1 items-center gap-2 text-sm text-ink-2">
-              <div className="h-1.5 flex-1 rounded-full bg-surface-2" role="progressbar" aria-label="Optimization progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>
+              <div className="h-1.5 flex-1 rounded-full bg-surface-2" role="progressbar" aria-label={wfRunning ? 'Walk-forward progress' : 'Optimization progress'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>
                 <div className="h-1.5 rounded-full bg-accent transition-[width] duration-150" style={{ width: `${progress * 100}%` }} />
               </div>
               <span className="font-mono">{Math.round(progress * 100)}%</span>
             </div>
           )}
-          {!running && !res && !blocked && <span className="text-sm text-ink-2">Results appear below. Larger grids take a few seconds and you can keep editing meanwhile.</span>}
+          {!busy && !res && !blocked && <span className="text-sm text-ink-2">Results appear below. Larger grids take a few seconds and you can keep editing meanwhile.</span>}
         </div>
         {error && (
           <Notice tone="bad" title="The sweep failed" role="alert" className="mt-3">
@@ -275,7 +414,33 @@ export function Optimizer({ bars, strategy, start, end, onApply, theme }: { bars
               Use the best settings
             </Button>
           </Panel>
+          <OverfitPanel res={res} className="xl:col-span-5" />
         </div>
+      )}
+
+      {res && (
+        <Panel
+          title="Walk-forward check"
+          subtitle={`The range is cut into ${WF_FOLDS + 1} equal stretches. For each of the last ${WF_FOLDS}, the same grid is fitted on everything before it and the winner is traded on that stretch only, the way you would re-tune a strategy over time.`}
+        >
+          {wf && wf.key === wfKey ? (
+            wf.result ? (
+              <WalkForwardView wf={wf.result} is={res.inSample} bars={bars} xLabel={label(x.id)} yLabel={y ? label(y.id) : ''} />
+            ) : (
+              <p className="text-sm text-ink-2">The selected range is too short to cut into {WF_FOLDS + 1} stretches of useful length. Choose a longer range in step 1.</p>
+            )
+          ) : (
+            <div className="flex flex-wrap items-center gap-3">
+              <Button onClick={runWalkForward} disabled={busy || !!blocked}>
+                <Play size={14} aria-hidden="true" /> Run {total * WF_FOLDS} backtests
+              </Button>
+              <span className="text-sm text-ink-2">
+                Every test day comes after the data its settings were chosen on. On the validation tickers this removed most of the in-sample winner's optimism on average, though for any single search
+                it was no more precise.
+              </span>
+            </div>
+          )}
+        </Panel>
       )}
     </div>
   );

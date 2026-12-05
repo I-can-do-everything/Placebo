@@ -54,6 +54,10 @@ export function AboutDialog({ open, onClose }: { open: boolean; onClose: () => v
           <a className="link" href="/">
             Read the overview on the home page
           </a>
+          , or see{' '}
+          <a className="link" href="/validation/">
+            how every statistic was checked
+          </a>
           .
         </p>
       </div>
