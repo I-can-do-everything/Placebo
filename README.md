@@ -9,6 +9,8 @@ You write the entry and exit rules without code, Placebo replays them day by day
 costs, and then it compares the result against 500 random-entry strategies and checks the best settings on data
 the optimizer never saw. There is nothing to install, no account and no data subscription.
 
+**[Open Placebo at placebo-mu.vercel.app](https://placebo-mu.vercel.app)**
+
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/I-can-do-everything/placebo)
 [![Deploy to Cloudflare Pages](https://img.shields.io/badge/Deploy-Cloudflare%20Pages-f38020?logo=cloudflare&logoColor=white)](https://dash.cloudflare.com/?to=/:account/pages/new/provider/github)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
