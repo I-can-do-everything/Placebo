@@ -8,7 +8,7 @@ and find out whether the edge is real or just a placebo.**
 A no-code rule builder, 22 tested indicators, realistic execution with no look-ahead, and a parameter optimizer
 that validates out-of-sample so you can tell an edge from curve-fitting. No Python, no signup, no data subscriptions.
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/I-can-do-everything/L-AURA-Haute-Couture-Drape-Configurator)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/I-can-do-everything/placebo)
 [![Deploy to Cloudflare Pages](https://img.shields.io/badge/Deploy-Cloudflare%20Pages-f38020?logo=cloudflare&logoColor=white)](https://dash.cloudflare.com/?to=/:account/pages/new/provider/github)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 

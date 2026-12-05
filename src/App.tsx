@@ -14,7 +14,7 @@ import { dayISO } from './lib/format';
 import logo from './logo.svg';
 
 /** Update after pushing the repository. */
-const REPO_URL = 'https://github.com/I-can-do-everything/L-AURA-Haute-Couture-Drape-Configurator';
+const REPO_URL = 'https://github.com/I-can-do-everything/placebo';
 const INITIAL = 10_000;
 
 type Tab = 'results' | 'trades' | 'optimize';
