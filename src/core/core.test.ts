@@ -171,6 +171,16 @@ describe('metrics', () => {
     expect(s.exposure).toBeGreaterThan(0);
     expect(s.maxDrawdown).toBeLessThanOrEqual(0);
   });
+  it('buy and hold return matches the benchmark curve, bought at the first open', () => {
+    // The first bar opens well below its close, so measuring from the first close would differ.
+    const b = makeBars(sine(300));
+    b.o[0] = b.c[0] * 0.9;
+    const r = runBacktest(b, TEMPLATES[3].strategy);
+    const s = computeStats(r, b.d);
+    const initial = r.equity[0];
+    close(s.buyHoldReturn, r.benchmark[r.benchmark.length - 1] / initial - 1);
+    close(s.buyHoldReturn, b.c[b.c.length - 1] / b.o[0] - 1, 1e-9);
+  });
 });
 
 describe('optimizer', () => {

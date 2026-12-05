@@ -92,7 +92,7 @@ export async function computeSample(bars: Bars & { name?: string }) {
     /** Every fifth bar of the window, and the last. */
     dates: Array.from(bars.d.slice(start, end)).filter((_, i, all) => keep(i, all.length)).map(iso),
     equity: res.equity.filter((_, i, all) => keep(i, all.length)).map((v) => r4(v / SAMPLE.initial)),
-    bench: res.benchmark.filter((_, i, all) => keep(i, all.length)).map((v) => r4(v / res.benchmark[0])),
+    bench: res.benchmark.filter((_, i, all) => keep(i, all.length)).map((v) => r4(v / SAMPLE.initial)),
     win,
     opt: {
       split: iso(bars.d[split]),

@@ -58,7 +58,10 @@ export function computeStats(r: BacktestResult, days: number[], barsPerYear = ba
   const downside = Math.sqrt(mean(rets.map((x) => Math.min(0, x) ** 2))) * Math.sqrt(barsPerYear);
   const maxDD = Math.min(0, ...drawdownSeries(eq));
   const bh = r.benchmark;
-  const bhRet = bh[bh.length - 1] / bh[0] - 1;
+  // Buy and hold is measured the way the rule is: from the starting capital, which it spends at
+  // the first bar's open (the engine's fill), not from its value at the first close. eq[0] is the
+  // starting capital, since no order can fill before the second bar.
+  const bhRet = bh[bh.length - 1] / eq[0] - 1;
 
   const tr = r.trades.map((t: Trade) => t.returnPct);
   const wins = r.trades.filter((t) => t.pnl > 0);
