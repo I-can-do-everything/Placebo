@@ -128,7 +128,7 @@ theme and legacy-link scripts are small files in `public/` rather than inline sn
 when you change either.
 
 `.github/workflows/refresh-data.yml` refreshes the bundled snapshot weekly. Both workflows pin their actions to
-commit SHAs (Dependabot keeps them current), and the refresh job installs dependencies without running their
+exact commit SHAs, and the refresh job installs dependencies without running their
 install scripts and only receives write access in the step that pushes.
 
 ### The `/api/quote` function and real-time quotes
